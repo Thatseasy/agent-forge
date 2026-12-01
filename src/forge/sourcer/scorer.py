@@ -60,6 +60,7 @@ class SourceReport(BaseModel):
     top_sources: list[ScoredSource] = Field(default_factory=list)
     all_candidates: list[ScoredSource] = Field(default_factory=list)
     probes: list[ProbeResult] = Field(default_factory=list)
+    recommended_teams: list[dict[str, Any]] = Field(default_factory=list)
     artifacts: dict[str, str] = Field(default_factory=dict)
 
 
@@ -296,6 +297,15 @@ def render_sources_markdown(report: SourceReport) -> str:
             lines.append(f"- **{sig.domain}** (confidence `{sig.confidence:.2f}`): {ev}")
     else:
         lines.append("- No explicit framework manifests detected; using `general` baseline.")
+
+    if report.recommended_teams:
+        lines.extend(["", "## Recommended Skill Teams (Playbook Memory)", ""])
+        for team in report.recommended_teams:
+            dom = str(team.get("domain") or "unit")
+            prob = str(team.get("problem_class") or "")
+            skills_list = ", ".join(str(s) for s in (team.get("skills") or []))
+            syn = str(team.get("synergies_summary") or "")
+            lines.append(f"- **`{dom}`** — {prob} (Skills: {skills_list}; {syn})")
 
     lines.extend(["", "## Integration & Binding Notes", ""])
     for item in report.top_sources:

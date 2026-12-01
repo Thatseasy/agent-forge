@@ -120,6 +120,7 @@ def ensure_agent_forge_home(home_dir: Path | None = None) -> Path:
         "library/profiles",
         "library/nudges/backlog",
         "library/clis",
+        "library/playbooks",
     )
     for rel in subdirs:
         (target / rel).mkdir(parents=True, exist_ok=True)

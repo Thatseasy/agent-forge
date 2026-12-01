@@ -27,6 +27,7 @@ from forge.sourcer.scorer import (
     build_recommended_mcp_config,
     render_sources_markdown,
 )
+from forge.units.playbook import lookup_team_playbooks
 
 sourcer_app = typer.Typer(
     help="Detect project tech stack and recommend top 3-5 lean documentation/MCP sources.",
@@ -79,6 +80,16 @@ class IntelligenceSourcer:
             max_sources=max_sources,
         )
 
+        team_terms = [
+            *detection.domains,
+            *(sig.domain for sig in detection.signals),
+            *(ev for sig in detection.signals for ev in sig.evidence[:3]),
+            detection.project_name,
+        ]
+        matched_teams = [
+            entry.model_dump() for entry in lookup_team_playbooks(self.config, team_terms, limit=3)
+        ]
+
         report = SourceReport(
             project_name=detection.project_name,
             project_dir=str(resolved_target),
@@ -87,6 +98,7 @@ class IntelligenceSourcer:
             top_sources=top_sources,
             all_candidates=all_scored,
             probes=list(probes.values()),
+            recommended_teams=matched_teams,
         )
 
         if write_artifacts:
@@ -161,6 +173,18 @@ def _render_console_summary(report: SourceReport, console: Console | None = None
             f"[dim]artifacts: mcp={report.artifacts.get('mcp_config')} "
             f"md={report.artifacts.get('recommendation_md')}[/dim]"
         )
+    if report.recommended_teams:
+        team_table = Table(title="Recommended Skill Teams (Playbook Memory)")
+        team_table.add_column("Unit")
+        team_table.add_column("Problem Class")
+        team_table.add_column("Skills")
+        for team in report.recommended_teams:
+            team_table.add_row(
+                str(team.get("domain") or ""),
+                str(team.get("problem_class") or ""),
+                ", ".join(str(s) for s in (team.get("skills") or [])),
+            )
+        out.print(team_table)
 
 
 def cmd_source(

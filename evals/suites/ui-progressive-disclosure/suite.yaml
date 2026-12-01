@@ -1,0 +1,33 @@
+suite_id: ui-progressive-disclosure
+domain: frontend-ui
+description: Minimalist UI redesign, progressive disclosure, menu hierarchy, and React/TS component composition.
+fixture_dir: fixture
+tasks:
+  - id: task-1-progressive-disclosure
+    prompt: >-
+      Redesign a cluttered desktop video compressor UI so secondary hardware, watcher, and cloud
+      settings are tucked into a collapsible sidebar, drawers, and popovers instead of dumped on the main view.
+    verifier_cmd: "echo ok"
+    edge_case: false
+  - id: task-2-action-menu-consolidation
+    prompt: >-
+      Replace scattered upload, crop, audio routing, and VMAF checkboxes with a clean '+' menu,
+      profile selector, and contextual disclosure panel.
+    verifier_cmd: "echo ok"
+    edge_case: true
+  - id: task-3-react-compound-components
+    prompt: >-
+      Refactor boolean-prop-heavy settings panels into clean React TypeScript compound components
+      with keyboard-accessible drawers and popovers.
+    verifier_cmd: "echo ok"
+    edge_case: true
+near_miss_prompts:
+  - "Optimize FFmpeg HEVC_AMF encoding bitrate flags in Python."
+  - "Configure Windows Registry HKCU context menu entries via winreg."
+  - "Debug Named Pipe JSON-RPC 2.0 timeout in backend daemon."
+  - "Write pytest unit tests for VMAF probe sampling."
+  - "Set up GitHub Actions CI for Tauri desktop builds."
+soft_rubric:
+  - "Applies progressive disclosure: primary canvas stays focused, secondary controls move to sidebar/drawers/menus."
+  - "Defines clear menu/navigation hierarchy (sidebar, '+' action menu, settings modal/drawer, profile/preset selector)."
+  - "Uses clean React/TypeScript component boundaries without boolean-prop explosion."

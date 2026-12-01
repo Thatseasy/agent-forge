@@ -40,6 +40,18 @@
       "source": "offline-fallback-snapshot"
     },
     {
+      "model_id": "gpt-6-luna",
+      "provider": "openai",
+      "tier": "judge",
+      "input_per_m": 1.0,
+      "output_per_m": 4.0,
+      "cache_per_m": 0.1,
+      "context_window": 400000,
+      "tokens_per_s": null,
+      "intelligence_index": null,
+      "source": "offline-fallback-snapshot"
+    },
+    {
       "model_id": "gemini-3.5-flash-lite",
       "provider": "gemini",
       "tier": "fast",

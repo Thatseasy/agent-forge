@@ -90,11 +90,19 @@ def cmd_discover(
     sources: Annotated[
         Path | None, typer.Option("--sources", help="Override discovery_sources.yaml path.")
     ] = None,
+    query: Annotated[
+        list[str] | None,
+        typer.Option("--query", "-q", help="Optional stack/domain keywords for team lookup."),
+    ] = None,
 ) -> None:
     """Run zero-token discovery radar and write candidate bundles to staging/inbox/."""
     cfg = ForgeConfig.load()
     collector = DiscoveryCollector(cfg)
-    candidates = collector.collect(dry_run=dry_run, sources_path=sources)
+    candidates = collector.collect(
+        dry_run=dry_run,
+        sources_path=sources,
+        query_terms=query,
+    )
 
     table = Table(title="Stage 1A Discovery Radar")
     table.add_column("Slug")
@@ -105,6 +113,15 @@ def cmd_discover(
     for c in candidates:
         table.add_row(c.slug, c.source_type, str(c.hype_stars), c.tag, c.staging_path)
     console.print(table)
+
+    if collector.last_team_recommendations:
+        team_table = Table(title="Proven Skill Teams (Playbook Index)")
+        team_table.add_column("Unit")
+        team_table.add_column("Problem Class")
+        team_table.add_column("Skill Team")
+        for team in collector.last_team_recommendations:
+            team_table.add_row(team.domain, team.problem_class, ", ".join(team.skills))
+        console.print(team_table)
 
 
 @app.command("gate")
@@ -244,9 +261,54 @@ def cmd_refine(
         console.print(proposal.diff_preview)
 
 
+def _parse_role_pairs(role_items: list[str] | None) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for raw in role_items or []:
+        if "=" in raw:
+            k, v = raw.split("=", 1)
+        elif ":" in raw:
+            k, v = raw.split(":", 1)
+        else:
+            k, v = raw, "Team specialist skill"
+        if k.strip():
+            parsed[k.strip()] = v.strip() or "Team specialist skill"
+    return parsed
+
+
 @app.command("retro")
 def cmd_retro(
-    mode: Annotated[str, typer.Option("--mode", help="session|outcome|audit")] = "session",
+    mode: Annotated[str, typer.Option("--mode", help="session|outcome|audit|team")] = "session",
+    team: Annotated[
+        bool, typer.Option("--team", help="Record structured skill-team playbook memory.")
+    ] = False,
+    unit: Annotated[
+        str, typer.Option("--unit", help="Target unit domain slug for --team mode.")
+    ] = "team-retro",
+    problem_class: Annotated[
+        str, typer.Option("--problem-class", help="Problem class for --team playbook.")
+    ] = "",
+    role: Annotated[
+        list[str] | None,
+        typer.Option("--role", help="Skill role entry `skill=responsibility` (repeatable)."),
+    ] = None,
+    synergy: Annotated[
+        list[str] | None,
+        typer.Option("--synergy", help="Proven synergy note (repeatable)."),
+    ] = None,
+    blind_spot: Annotated[
+        list[str] | None,
+        typer.Option("--blind-spot", help="Known blind spot or guardrail (repeatable)."),
+    ] = None,
+    benchmark: Annotated[
+        Path | None, typer.Option("--benchmark", help="Optional BENCHMARK.json evidence path.")
+    ] = None,
+    evidence: Annotated[
+        str, typer.Option("--evidence", help="Explicit benchmark or trial evidence reference.")
+    ] = "",
+    keyword: Annotated[
+        list[str] | None,
+        typer.Option("--keyword", help="Search keyword for playbooks/INDEX.md (repeatable)."),
+    ] = None,
     transcript: Annotated[
         Path | None, typer.Option("--transcript", help="Optional transcript.jsonl path.")
     ] = None,
@@ -254,8 +316,26 @@ def cmd_retro(
         bool, typer.Option("--dry-run", help="Use mock telemetry if no live transcript exists.")
     ] = False,
 ) -> None:
-    """Extract up to 10 canonically routed incremental nudges into library/nudges/backlog/."""
+    """Extract incremental nudges or record a team playbook into library/playbooks/INDEX.md."""
     cfg = ForgeConfig.load()
+    if team or mode.strip().lower() == "team":
+        rec = RetroEngine(cfg).record_team(
+            domain=unit,
+            problem_class=problem_class,
+            team_roles=_parse_role_pairs(role),
+            synergies=synergy,
+            blind_spots=blind_spot,
+            benchmark_path=benchmark.resolve() if benchmark else None,
+            evidence_ref=evidence,
+            keywords=keyword,
+            dry_run=dry_run,
+        )
+        console.print(
+            f"[green]Recorded team playbook[/green] unit={rec.domain} "
+            f"tokens={rec.token_estimate} path={rec.playbook_path} index={rec.index_path}"
+        )
+        return
+
     nudges = RetroEngine(cfg).run(
         mode=mode,
         transcript_path=transcript.resolve() if transcript else None,
@@ -591,11 +671,57 @@ def cmd_unit_install(
 
 @unit_app.command("list")
 def cmd_unit_list() -> None:
-    """List installed and bundled specialist domain units."""
+    """List installed and bundled specialist domain units with team playbook rationales."""
     cfg = ForgeConfig.load()
-    slugs = UnitManager(cfg).list_units()
-    for slug in slugs:
-        console.print(slug)
+    for slug, summary in UnitManager(cfg).list_unit_details():
+        console.print(f"{slug} — {summary}" if summary else slug)
+
+
+@unit_app.command("record")
+def cmd_unit_record(
+    domain: Annotated[str, typer.Argument(help="Target unit domain slug.")],
+    problem_class: Annotated[
+        str, typer.Option("--problem-class", help="Problem class solved by this skill team.")
+    ],
+    role: Annotated[
+        list[str] | None,
+        typer.Option("--role", help="Skill role `skill=responsibility` (repeatable)."),
+    ] = None,
+    synergy: Annotated[
+        list[str] | None,
+        typer.Option("--synergy", help="Proven cross-skill synergy note (repeatable)."),
+    ] = None,
+    blind_spot: Annotated[
+        list[str] | None,
+        typer.Option("--blind-spot", help="Known blind spot or guardrail (repeatable)."),
+    ] = None,
+    benchmark: Annotated[
+        Path | None, typer.Option("--benchmark", help="Optional BENCHMARK.json path.")
+    ] = None,
+    evidence: Annotated[
+        str, typer.Option("--evidence", help="Benchmark/trial evidence summary.")
+    ] = "",
+    keyword: Annotated[
+        list[str] | None,
+        typer.Option("--keyword", help="Discovery keyword for INDEX.md (repeatable)."),
+    ] = None,
+) -> None:
+    """Record a team playbook into `<unit>/PLAYBOOK.md`, `unit.yaml`, and `playbooks/INDEX.md`."""
+    cfg = ForgeConfig.load()
+    rec = UnitManager(cfg).record_playbook(
+        domain,
+        problem_class=problem_class,
+        team_roles=_parse_role_pairs(role),
+        synergies=synergy,
+        blind_spots=blind_spot,
+        benchmark_path=benchmark.resolve() if benchmark else None,
+        evidence_ref=evidence,
+        keywords=keyword,
+    )
+    console.print(
+        f"[green]Recorded unit playbook[/green] unit={rec.domain} "
+        f"tokens={rec.token_estimate} path={rec.playbook_path}"
+    )
 
 
 @unit_app.command("sync")
@@ -624,6 +750,8 @@ def cmd_unit_sync(
         f"Unit sync domain={rep.domain} skills={rep.unit_skills} "
         f"files={len(rep.planned_files)} dry_run={rep.dry_run} gate_passed={rep.gate_passed}"
     )
+    if rep.playbook_summary:
+        console.print(f"[dim]playbook: {rep.playbook_summary}[/dim]")
 
 
 @app.command("tailor")

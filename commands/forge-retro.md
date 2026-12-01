@@ -1,6 +1,6 @@
 ---
 description: Run session retrospectives, apply canonical backlog nudges, audit/prune unused skills, or verify lockfiles.
-argument-hint: "[--mode session|outcome|audit] [--prune] [--lock-verify] [--dry-run]"
+argument-hint: "[--mode session|outcome|audit|team] [--team] [--prune] [--lock-verify] [--dry-run]"
 ---
 
 # /forge-retro
@@ -11,6 +11,7 @@ Close the self-improvement loop by extracting canonical nudges, auditing skill a
 
 1. Choose the evolution action via Slim-MCP:
    - Retro nudges: `forge_evolve(action="retro", target_path="<cwd>", options_json='{"mode": "session", "dry_run": false}')`.
+   - Team playbook memory: `forge_evolve(action="retro", target_path="<cwd>", options_json='{"mode": "team", "unit": "<domain>", "problem_class": "<scenario>"}')`.
    - Apply nudge: `forge_evolve(action="nudge", target_path="<cwd>", options_json='{"nudge_id": "<id>"}')`.
    - Usage & bloat audit: `forge_evolve(action="prune", target_path="<cwd>", options_json='{"days": 30, "dry_run": true}')`.
    - Lockfile integrity: `forge_evolve(action="lock", target_path="<cwd>", options_json='{"verify": true}')`.

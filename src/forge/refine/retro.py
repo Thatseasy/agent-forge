@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from forge.config import ForgeConfig, write_text_utf8_lf
+from forge.units.playbook import TeamPlaybookRecord, record_team_playbook
 
 NudgeTarget = Literal[
     "agents_md",
@@ -303,3 +304,54 @@ class RetroEngine:
     @staticmethod
     def _slug(value: str) -> str:
         return re.sub(r"[^a-z0-9-]+", "-", value.lower()).strip("-")[:40] or "nudge"
+
+    def record_team(
+        self,
+        *,
+        domain: str = "team-retro",
+        problem_class: str = "",
+        team_roles: dict[str, str] | None = None,
+        synergies: list[str] | None = None,
+        blind_spots: list[str] | None = None,
+        benchmark_path: Path | None = None,
+        evidence_ref: str = "",
+        keywords: list[str] | None = None,
+        dry_run: bool = False,
+    ) -> TeamPlaybookRecord:
+        """Synthesize benchmark/trial findings into `<unit>/PLAYBOOK.md` and `INDEX.md`."""
+        eff_domain = domain.strip().lower() or "team-retro"
+        eff_problem = problem_class.strip()
+        eff_roles = dict(team_roles or {})
+        eff_synergies = list(synergies or [])
+        eff_blind_spots = list(blind_spots or [])
+        eff_keywords = list(keywords or [])
+
+        if dry_run:
+            eff_problem = eff_problem or f"Verified multi-skill workflow for {eff_domain}"
+            eff_roles = eff_roles or {
+                f"{eff_domain}-core": "Architecture & guardrails",
+                "verification-gate": "Deterministic lint/type/pytest verification",
+            }
+            eff_synergies = eff_synergies or [
+                "Pairs concise domain constraints with deterministic post-edit verification."
+            ]
+            eff_blind_spots = eff_blind_spots or [
+                "Live deployment targets still require smoke verification."
+            ]
+            eff_keywords = eff_keywords or [eff_domain, "team-retro"]
+        elif not eff_problem:
+            eff_problem = f"Team workflow synthesized from {eff_domain} evaluation"
+
+        udir = self.config.units_dir / eff_domain
+        return record_team_playbook(
+            self.config,
+            domain=eff_domain,
+            problem_class=eff_problem,
+            team_roles=eff_roles,
+            synergies=eff_synergies,
+            blind_spots=eff_blind_spots,
+            benchmark_path=benchmark_path,
+            evidence_ref=evidence_ref,
+            keywords=eff_keywords,
+            unit_dir=udir,
+        )

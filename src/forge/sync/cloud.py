@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_text_utf8_lf
 from forge.sync.lockfile import LockfileManager
+from forge.units.playbook import collect_playbook_files, parse_playbook_index
 
 
 class CloudSyncResult(BaseModel):
@@ -91,6 +92,19 @@ class CloudExporter:
         write_text_utf8_lf(nudges_path, "\n".join(nudge_lines) + "\n")
         exported.append(str(nudges_path))
 
+        # Playbooks/
+        pb_files = collect_playbook_files(self.config)
+        if pb_files:
+            pb_dir = vault / "Playbooks"
+            pb_dir.mkdir(parents=True, exist_ok=True)
+            for src_pb in pb_files:
+                if src_pb.name == "INDEX.md":
+                    dst_pb = pb_dir / "INDEX.md"
+                else:
+                    dst_pb = pb_dir / f"{src_pb.parent.name}-PLAYBOOK.md"
+                write_text_utf8_lf(dst_pb, src_pb.read_text(encoding="utf-8", errors="replace"))
+                exported.append(str(dst_pb))
+
         return CloudSyncResult(
             target="obsidian",
             dry_run=dry_run,
@@ -116,6 +130,22 @@ class CloudExporter:
             }
             for e in lockfile.skills.values()
         ]
+        for pb in parse_playbook_index(self.config.playbooks_dir / "INDEX.md")[:25]:
+            pages.append(
+                {
+                    "parent": {"database_id": self.config.notion_database_id or "dry-run-db"},
+                    "properties": {
+                        "Name": {"title": [{"text": {"content": f"Playbook: {pb.domain}"}}]},
+                        "Version": {"rich_text": [{"text": {"content": "team-playbook"}}]},
+                        "Status": {"select": {"name": "active"}},
+                        "ProblemClass": {
+                            "rich_text": [{"text": {"content": pb.problem_class[:200]}}]
+                        },
+                        "Skills": {"rich_text": [{"text": {"content": ", ".join(pb.skills)}}]},
+                        "ValueScore": {"number": 0.0},
+                    },
+                }
+            )
         if dry_run:
             preview_path = self.config.root / "staging" / "notion_dry_run.json"
             write_text_utf8_lf(preview_path, json.dumps(pages, indent=2) + "\n")

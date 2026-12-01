@@ -74,7 +74,7 @@ def _resolve_model_and_key(config: ForgeConfig, requested_model: str) -> tuple[s
         return model_id, config.openai_api_key
 
     if config.openai_api_key:
-        return "openai/gpt-5.4-mini", config.openai_api_key
+        return "openai/gpt-6-luna", config.openai_api_key
     if config.gemini_api_key:
         return f"gemini/{config.video_lite_model}", config.gemini_api_key
     if config.anthropic_api_key:

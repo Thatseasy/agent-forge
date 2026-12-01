@@ -1,6 +1,6 @@
 ---
 description: Manage, SHA-256 install, sync, or sanitize-and-tailor canonical specialist domain units.
-argument-hint: "<list|init|install|sync|tailor> [domain-or-source] [--target <path>] [--dry-run]"
+argument-hint: "<list|init|install|record|sync|tailor> [domain-or-source] [--target <path>] [--dry-run]"
 ---
 
 # /forge-unit
@@ -15,7 +15,7 @@ Manage canonical domain specialist units in `AGENT_FORGE_HOME/units/` and deploy
    - Call `forge_eval(action="unit", target_path="<target-or-cwd>", spec_json='{"subcommand": "<list|install|sync>", "unit": "<domain>", "source": "<optional>", "dry_run": true}')`.
 3. **CLI fallback**:
    - `agent-forge unit list` | `agent-forge unit init <domain>` | `agent-forge unit install <source> --dry-run`
-   - `agent-forge unit sync <domain> --target <path> --dry-run`
+   - `agent-forge unit record <domain> --problem-class "..." --role skill=role` | `agent-forge unit sync <domain> --target <path> --dry-run`
    - `agent-forge tailor --unit <domain> --base-skill <slug> --corpus <sanitized-path> --dry-run`
 
 ## Output Contract

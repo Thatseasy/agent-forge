@@ -685,6 +685,41 @@ def forge_evolve(
 
         if action == "retro":
             mode = str(opts.get("mode", "session"))
+            if mode == "team" or bool(opts.get("team", False)):
+                raw_roles = opts.get("team_roles") or opts.get("roles") or {}
+                roles_dict = (
+                    {str(k): str(v) for k, v in raw_roles.items()}
+                    if isinstance(raw_roles, dict)
+                    else {}
+                )
+                bench_raw = str(opts.get("benchmark_path") or "").strip()
+                bench_p = Path(bench_raw).expanduser().resolve() if bench_raw else None
+                rec = RetroEngine(cfg).record_team(
+                    domain=str(opts.get("unit") or opts.get("domain") or "team-retro"),
+                    problem_class=str(opts.get("problem_class") or ""),
+                    team_roles=roles_dict,
+                    synergies=[str(s) for s in (opts.get("synergies") or [])],
+                    blind_spots=[str(b) for b in (opts.get("blind_spots") or [])],
+                    benchmark_path=bench_p,
+                    evidence_ref=str(opts.get("evidence_ref") or ""),
+                    keywords=[str(k) for k in (opts.get("keywords") or [])],
+                    dry_run=dry_run,
+                )
+                report_path = run_dir / "team_playbook_record.json"
+                write_json_utf8_lf(report_path, rec.model_dump(mode="json"))
+                return _compact_json(
+                    status="ok",
+                    summary_one_line=(
+                        f"Recorded team playbook for `{rec.domain}` ({rec.token_estimate} tokens)."
+                    ),
+                    metrics={
+                        "mode": "team",
+                        "domain": rec.domain,
+                        "token_estimate": rec.token_estimate,
+                        "dry_run": dry_run,
+                    },
+                    artifact_paths=[str(report_path), rec.playbook_path, rec.index_path],
+                )
             tx_raw = str(opts.get("transcript_path") or target_path or "").strip()
             tx_path = Path(tx_raw).expanduser().resolve() if tx_raw else None
             nudges = RetroEngine(cfg).run(mode=mode, transcript_path=tx_path, dry_run=dry_run)

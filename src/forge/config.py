@@ -57,7 +57,7 @@ class ForgeConfig(BaseModel):
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     aa_api_key: str = ""
-    judge_model: str = Field(default="gpt-5.6-luna")
+    judge_model: str = Field(default="gpt-6-luna")
     video_lite_model: str = Field(default="gemini-3.5-flash-lite")
     video_flash_model: str = Field(default="gemini-3.8-flash")
     obsidian_vault_path: str = ""
@@ -96,6 +96,10 @@ class ForgeConfig(BaseModel):
     @property
     def units_dir(self) -> Path:
         return self.library_dir / "units"
+
+    @property
+    def playbooks_dir(self) -> Path:
+        return self.library_dir / "playbooks"
 
     @property
     def evals_suites_dir(self) -> Path:
@@ -157,6 +161,21 @@ class ForgeConfig(BaseModel):
                 return cand
         return None
 
+    def resolve_playbook_indexes(self) -> list[Path]:
+        """Return existing playbook `INDEX.md` paths ordered by active root then assets."""
+        found: list[Path] = []
+        seen: set[Path] = set()
+        for cand in (
+            self.playbooks_dir / "INDEX.md",
+            self.home_dir / "library" / "playbooks" / "INDEX.md",
+            self.assets_dir / "playbooks" / "INDEX.md",
+        ):
+            resolved = cand.resolve()
+            if resolved not in seen and cand.is_file():
+                seen.add(resolved)
+                found.append(cand)
+        return found
+
     def resolve_hooks_dir(self) -> Path | None:
         """Resolve workflow hook scripts directory from active root or bundled assets."""
         for cand in (self.root / ".agents" / "hooks", self.assets_dir / "hooks"):
@@ -202,7 +221,7 @@ class ForgeConfig(BaseModel):
             openai_api_key=_get("OPENAI_API_KEY"),
             anthropic_api_key=_get("ANTHROPIC_API_KEY"),
             aa_api_key=_get("AA_API_KEY"),
-            judge_model=_get("FORGE_JUDGE_MODEL", "gpt-5.6-luna"),
+            judge_model=_get("FORGE_JUDGE_MODEL", "gpt-6-luna"),
             video_lite_model=_get("FORGE_VIDEO_LITE_MODEL", "gemini-3.5-flash-lite"),
             video_flash_model=_get("FORGE_VIDEO_FLASH_MODEL", "gemini-3.8-flash"),
             obsidian_vault_path=_get("OBSIDIAN_VAULT_PATH"),

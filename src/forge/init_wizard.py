@@ -40,7 +40,7 @@ enabled = false
 enabled = false
 
 [defaults]
-judge_model = "gpt-5.6-luna"
+judge_model = "gpt-6-luna"
 profile = "core-minimal"
 """
 
@@ -124,6 +124,7 @@ def _seed_home_assets(cfg: ForgeConfig, dry_run: bool) -> list[str]:
         ("nudges", "discovery_sources.yaml"),
         ("nudges", "skill-rules.json"),
         ("profiles", "*.yaml"),
+        ("playbooks", "*.md"),
     ):
         src_dir = assets / sub_glob[0]
         if not src_dir.is_dir():
@@ -147,6 +148,43 @@ def _seed_home_assets(cfg: ForgeConfig, dry_run: bool) -> list[str]:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     return seeded
+
+
+def _sync_antigravity_global_workflows(cfg: ForgeConfig, dry_run: bool) -> list[str]:
+    """Register `forge-*.md` slash commands in `~/.gemini/config/global_workflows`."""
+    user_home = Path.home()
+    if cfg.home_dir.resolve() != (user_home / ".agent-forge").resolve():
+        return []
+    gemini_config = user_home / ".gemini" / "config"
+    if not gemini_config.is_dir():
+        return []
+
+    cmd_dir = next(
+        (d for d in (cfg.root / "commands", cfg.assets_dir / "commands") if d.is_dir()),
+        None,
+    )
+    if cmd_dir is None:
+        return []
+
+    workflows_dir = gemini_config / "global_workflows"
+    synced: list[str] = []
+    for src in sorted(cmd_dir.glob("forge-*.md")):
+        if not src.is_file():
+            continue
+        dst = workflows_dir / src.name
+        synced.append(str(dst))
+        if dry_run:
+            continue
+        workflows_dir.mkdir(parents=True, exist_ok=True)
+        if dst.exists() or dst.is_symlink():
+            if dst.stat().st_ino == src.stat().st_ino and dst.stat().st_dev == src.stat().st_dev:
+                continue
+            dst.unlink()
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+    return synced
 
 
 def build_feature_matrix(doctor: DoctorReport) -> list[FeatureAvailability]:
@@ -242,10 +280,12 @@ def run_init(
             seeded_files.append(str(config_toml))
         ResearchCache(cache_db)
         seeded_files.extend(_seed_home_assets(config, dry_run=False))
+        seeded_files.extend(_sync_antigravity_global_workflows(config, dry_run=False))
         if secret_updates or not secrets_env.exists():
             upsert_secrets_env(secrets_env, secret_updates or {})
     else:
         seeded_files.extend(_seed_home_assets(config, dry_run=True))
+        seeded_files.extend(_sync_antigravity_global_workflows(config, dry_run=True))
 
     pw_installed = _install_playwright_chromium() if (install_playwright and not dry_run) else False
 

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_json_utf8_lf, write_text_utf8_lf
 from forge.research.firecrawl_client import query_firecrawl
+from forge.units.playbook import PlaybookIndexEntry, lookup_team_playbooks
 
 
 class DiscoveredCandidate(BaseModel):
@@ -63,6 +64,16 @@ class DiscoveryCollector:
         self.config = config
         self.gh_runner = gh_runner or _default_gh_runner
         self.http_client = http_client
+        self.last_team_recommendations: list[PlaybookIndexEntry] = []
+
+    def suggest_teams(
+        self,
+        query_terms: list[str] | tuple[str, ...] | None = None,
+        *,
+        limit: int = 5,
+    ) -> list[PlaybookIndexEntry]:
+        """Lookup proven skill teams in `library/playbooks/INDEX.md`."""
+        return lookup_team_playbooks(self.config, list(query_terms or []), limit=limit)
 
     def load_sources(self, sources_path: Path | None = None) -> dict[str, Any]:
         path = (
@@ -79,10 +90,16 @@ class DiscoveryCollector:
         self,
         dry_run: bool = False,
         sources_path: Path | None = None,
+        query_terms: list[str] | tuple[str, ...] | None = None,
     ) -> list[DiscoveredCandidate]:
         """Collect candidates from GitHub, RSS, X URLs, and registries (0 LLM tokens)."""
         sources = self.load_sources(sources_path)
         threshold = int(sources.get("hype_star_threshold", 500))
+        effective_terms = list(query_terms or [])
+        for entry in sources.get("github_queries") or []:
+            if isinstance(entry, dict) and entry.get("query"):
+                effective_terms.append(str(entry["query"]))
+        self.last_team_recommendations = self.suggest_teams(effective_terms)
 
         if dry_run:
             return [self._stage_dry_run_candidate()]

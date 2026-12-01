@@ -18,6 +18,12 @@ from forge.gate import GatePipeline
 from forge.sanitize import assert_corpus_sanitized
 from forge.sync.workspace import SyncReport, WorkspaceSyncer
 from forge.units.models import UnitManifest
+from forge.units.playbook import (
+    TeamPlaybookRecord,
+    init_unit_playbook,
+    record_team_playbook,
+    summarize_unit_playbook,
+)
 
 DOMAIN_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 
@@ -32,6 +38,8 @@ class UnitSyncReport(BaseModel):
     unit_skills: list[str] = Field(default_factory=list)
     planned_files: list[str] = Field(default_factory=list)
     gate_passed: bool = True
+    playbook_synced: bool = False
+    playbook_summary: str = ""
 
 
 class InstalledUnitRecord(BaseModel):
@@ -137,6 +145,10 @@ class UnitManager:
                 ],
             )
             manifest.save(udir)
+        else:
+            manifest = UnitManifest.load(udir)
+
+        init_unit_playbook(udir, manifest, problem_class=description)
 
         corpus_readme = udir / "corpus" / "README.md"
         if not corpus_readme.exists():
@@ -218,6 +230,19 @@ class UnitManager:
                 (udir / "unit.yaml").read_text(encoding="utf-8"),
             )
 
+        playbook_src = udir / "PLAYBOOK.md"
+        playbook_synced = False
+        playbook_summary = summarize_unit_playbook(udir)
+        if playbook_src.is_file():
+            playbook_dst = resolved_target / ".agents" / f"unit-{manifest.domain}-PLAYBOOK.md"
+            planned.append(str(playbook_dst))
+            playbook_synced = True
+            if not dry_run:
+                write_text_utf8_lf(
+                    playbook_dst,
+                    playbook_src.read_text(encoding="utf-8"),
+                )
+
         return UnitSyncReport(
             domain=manifest.domain,
             target_dir=str(resolved_target),
@@ -226,6 +251,51 @@ class UnitManager:
             unit_skills=synced_names,
             planned_files=planned,
             gate_passed=gate_passed,
+            playbook_synced=playbook_synced,
+            playbook_summary=playbook_summary,
+        )
+
+    def list_unit_details(self) -> list[tuple[str, str]]:
+        """List installed/bundled unit slugs alongside concise `PLAYBOOK.md` rationales."""
+        by_slug: dict[str, Path] = {}
+        for base in (
+            self.config.units_dir,
+            self.config.home_dir / "units",
+            self.config.assets_dir / "units",
+        ):
+            if base.is_dir():
+                for child in sorted(base.iterdir()):
+                    if child.is_dir() and (child / "unit.yaml").is_file():
+                        by_slug.setdefault(child.name, child)
+        return [(slug, summarize_unit_playbook(by_slug[slug])) for slug in sorted(by_slug)]
+
+    def record_playbook(
+        self,
+        domain: str,
+        *,
+        problem_class: str,
+        team_roles: dict[str, str] | None = None,
+        synergies: list[str] | None = None,
+        blind_spots: list[str] | None = None,
+        benchmark_path: Path | None = None,
+        evidence_ref: str = "",
+        keywords: list[str] | None = None,
+    ) -> TeamPlaybookRecord:
+        """Write/update a unit `PLAYBOOK.md`, `unit.yaml`, and global `playbooks/INDEX.md`."""
+        udir = self.unit_dir(domain, writable=True)
+        if not udir.exists() and not self.unit_dir(domain).exists():
+            self.init_unit(domain, description=problem_class)
+        return record_team_playbook(
+            self.config,
+            domain=domain,
+            problem_class=problem_class,
+            team_roles=team_roles,
+            synergies=synergies,
+            blind_spots=blind_spots,
+            benchmark_path=benchmark_path,
+            evidence_ref=evidence_ref,
+            keywords=keywords,
+            unit_dir=udir,
         )
 
     def list_units(self) -> list[str]:

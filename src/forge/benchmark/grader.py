@@ -246,7 +246,7 @@ def _call_litellm_judge(model: str, prompt: str, api_key: str = "") -> str:
         "api_key": api_key or None,
         "timeout": 45,
     }
-    if not lower.startswith(("gpt-5", "openai/gpt-5", "o1", "o3", "o4")):
+    if not lower.startswith(("gpt-5", "openai/gpt-5", "gpt-6", "openai/gpt-6", "o1", "o3", "o4")):
         kwargs["temperature"] = 0.0
 
     resp = litellm.completion(**kwargs)
