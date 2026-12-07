@@ -24,6 +24,7 @@ from forge.units.playbook import (
     record_team_playbook,
     summarize_unit_playbook,
 )
+from forge.units.registry import build_cold_registry, discover_unit_roots
 
 DOMAIN_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 
@@ -40,6 +41,8 @@ class UnitSyncReport(BaseModel):
     gate_passed: bool = True
     playbook_synced: bool = False
     playbook_summary: str = ""
+    export_targets: list[str] = Field(default_factory=lambda: [".agents"])
+    overlays_applied: list[str] = Field(default_factory=list)
 
 
 class InstalledUnitRecord(BaseModel):
@@ -48,6 +51,8 @@ class InstalledUnitRecord(BaseModel):
     domain: str
     source: str
     sha256: str
+    upstream_sha256: str = ""
+    overlay_sha256: str = ""
     skills: list[str] = Field(default_factory=list)
     install_dir: str
     installed_at: str
@@ -172,6 +177,7 @@ class UnitManager:
         target_dir: Path,
         *,
         include_profile: bool = True,
+        export_targets: list[str] | None = None,
         dry_run: bool = False,
     ) -> UnitSyncReport:
         """Gate-check unit skills, verify corpus hygiene, and sync into `target_dir`."""
@@ -205,10 +211,26 @@ class UnitManager:
                 manifest.profile, resolved_target, dry_run=dry_run
             )
 
+        targets = [t.strip().lower() for t in (export_targets or [".agents"]) if t.strip()]
+        if not targets:
+            targets = [".agents"]
+
         planned: list[str] = list(profile_report.planned_files) if profile_report else []
         synced_names: list[str] = []
+        overlays_applied: list[str] = []
+        overlays_dir = udir / "overlays"
+
         for sdir in skill_dirs:
             synced_names.append(sdir.name)
+            overlay_file = overlays_dir / f"{sdir.name}.overlay.md"
+            overlay_text = (
+                overlay_file.read_text(encoding="utf-8", errors="replace").strip()
+                if overlay_file.is_file()
+                else ""
+            )
+            if overlay_text:
+                overlays_applied.append(sdir.name)
+
             dest_skill_dir = resolved_target / ".agents" / "skills" / sdir.name
             for src_file in sorted(sdir.rglob("*")):
                 if src_file.is_file() and src_file.name not in {
@@ -220,7 +242,68 @@ class UnitManager:
                     planned.append(str(dst))
                     if not dry_run:
                         dst.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(src_file, dst)
+                        if src_file.name == "SKILL.md" and overlay_text:
+                            base_txt = src_file.read_text(encoding="utf-8", errors="replace")
+                            merged_txt = (
+                                f"{base_txt.rstrip()}\n\n## Local Overlay\n\n{overlay_text}\n"
+                            )
+                            write_text_utf8_lf(dst, merged_txt)
+                        else:
+                            shutil.copy2(src_file, dst)
+
+            if ".claude" in targets:
+                claude_dst = resolved_target / ".claude" / "skills" / sdir.name / "SKILL.md"
+                planned.append(str(claude_dst))
+                if not dry_run:
+                    claude_dst.parent.mkdir(parents=True, exist_ok=True)
+                    base_txt = (sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+                    if overlay_text:
+                        base_txt = f"{base_txt.rstrip()}\n\n## Local Overlay\n\n{overlay_text}\n"
+                    write_text_utf8_lf(claude_dst, base_txt)
+
+            if ".cursor" in targets:
+                cursor_dst = resolved_target / ".cursor" / "rules" / f"{sdir.name}.mdc"
+                planned.append(str(cursor_dst))
+                if not dry_run:
+                    cursor_dst.parent.mkdir(parents=True, exist_ok=True)
+                    base_txt = (sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+                    if overlay_text:
+                        base_txt = f"{base_txt.rstrip()}\n\n## Local Overlay\n\n{overlay_text}\n"
+                    write_text_utf8_lf(cursor_dst, base_txt)
+
+        rules_src_dir = udir / "rules"
+        if rules_src_dir.is_dir():
+            for rule_src in sorted(rules_src_dir.glob("*.md")):
+                if rule_src.is_file():
+                    rule_dst = resolved_target / ".agents" / "rules" / rule_src.name
+                    planned.append(str(rule_dst))
+                    if not dry_run:
+                        rule_dst.parent.mkdir(parents=True, exist_ok=True)
+                        write_text_utf8_lf(rule_dst, rule_src.read_text(encoding="utf-8"))
+
+        unit_skill_rules = udir / "skill-rules.json"
+        if unit_skill_rules.is_file():
+            target_rules_path = resolved_target / "library" / "nudges" / "skill-rules.json"
+            planned.append(str(target_rules_path))
+            if not dry_run:
+                incoming = json.loads(unit_skill_rules.read_text(encoding="utf-8")).get("rules", [])
+                if target_rules_path.is_file():
+                    existing_data = json.loads(target_rules_path.read_text(encoding="utf-8"))
+                else:
+                    existing_data = {"version": "1.0", "rules": []}
+                existing_rules = list(existing_data.get("rules", []))
+                incoming_ids = {x.get("id") for x in incoming if isinstance(x, dict)}
+                seen_ids = {r.get("id") for r in existing_rules if isinstance(r, dict)}
+                merged = [
+                    r
+                    for r in existing_rules
+                    if not (isinstance(r, dict) and r.get("id") in incoming_ids)
+                ]
+                merged.extend([r for r in incoming if isinstance(r, dict)])
+                if seen_ids or merged:
+                    existing_data["rules"] = merged
+                    target_rules_path.parent.mkdir(parents=True, exist_ok=True)
+                    write_json_utf8_lf(target_rules_path, existing_data)
 
         manifest_dst = resolved_target / ".agents" / f"unit-{manifest.domain}.yaml"
         planned.append(str(manifest_dst))
@@ -243,6 +326,9 @@ class UnitManager:
                     playbook_src.read_text(encoding="utf-8"),
                 )
 
+        if not dry_run:
+            build_cold_registry(self.config)
+
         return UnitSyncReport(
             domain=manifest.domain,
             target_dir=str(resolved_target),
@@ -253,20 +339,13 @@ class UnitManager:
             gate_passed=gate_passed,
             playbook_synced=playbook_synced,
             playbook_summary=playbook_summary,
+            export_targets=targets,
+            overlays_applied=overlays_applied,
         )
 
     def list_unit_details(self) -> list[tuple[str, str]]:
         """List installed/bundled unit slugs alongside concise `PLAYBOOK.md` rationales."""
-        by_slug: dict[str, Path] = {}
-        for base in (
-            self.config.units_dir,
-            self.config.home_dir / "units",
-            self.config.assets_dir / "units",
-        ):
-            if base.is_dir():
-                for child in sorted(base.iterdir()):
-                    if child.is_dir() and (child / "unit.yaml").is_file():
-                        by_slug.setdefault(child.name, child)
+        by_slug = discover_unit_roots(self.config)
         return [(slug, summarize_unit_playbook(by_slug[slug])) for slug in sorted(by_slug)]
 
     def record_playbook(
@@ -285,7 +364,7 @@ class UnitManager:
         udir = self.unit_dir(domain, writable=True)
         if not udir.exists() and not self.unit_dir(domain).exists():
             self.init_unit(domain, description=problem_class)
-        return record_team_playbook(
+        rec = record_team_playbook(
             self.config,
             domain=domain,
             problem_class=problem_class,
@@ -297,16 +376,12 @@ class UnitManager:
             keywords=keywords,
             unit_dir=udir,
         )
+        build_cold_registry(self.config)
+        return rec
 
     def list_units(self) -> list[str]:
-        """List installed domain unit slugs under `config.units_dir` (and assets)."""
-        slugs: set[str] = set()
-        for base in (self.config.units_dir, self.config.assets_dir / "units"):
-            if base.is_dir():
-                for child in base.iterdir():
-                    if child.is_dir() and (child / "unit.yaml").is_file():
-                        slugs.add(child.name)
-        return sorted(slugs)
+        """List installed domain unit slugs across workspace, home, and bundled assets."""
+        return sorted(discover_unit_roots(self.config))
 
     def install_unit(
         self,
@@ -410,17 +485,35 @@ class UnitManager:
 
             digest = _sha256_tree(udir)
             dest_dir = self.unit_dir(slug, writable=True)
+            overlay_sha = ""
             if not dry_run:
+                preserved_overlays: Path | None = None
+                tmp_overlay_ctx: tempfile.TemporaryDirectory[str] | None = None
+                existing_overlays = dest_dir / "overlays"
+                if existing_overlays.is_dir():
+                    tmp_overlay_ctx = tempfile.TemporaryDirectory(prefix="forge-overlays-")
+                    preserved_overlays = Path(tmp_overlay_ctx.name) / "overlays"
+                    shutil.copytree(existing_overlays, preserved_overlays)
                 if dest_dir.exists():
                     shutil.rmtree(dest_dir)
                 dest_dir.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(udir, dest_dir)
+                if preserved_overlays is not None and preserved_overlays.is_dir():
+                    target_overlays = dest_dir / "overlays"
+                    if target_overlays.exists():
+                        shutil.rmtree(target_overlays)
+                    shutil.copytree(preserved_overlays, target_overlays)
+                    overlay_sha = _sha256_tree(target_overlays)
+                if tmp_overlay_ctx is not None:
+                    tmp_overlay_ctx.cleanup()
 
             records.append(
                 InstalledUnitRecord(
                     domain=slug,
                     source=source_label,
                     sha256=digest,
+                    upstream_sha256=digest,
+                    overlay_sha256=overlay_sha,
                     skills=skill_names,
                     install_dir=str(dest_dir),
                     installed_at=now_iso,
@@ -440,10 +533,33 @@ class UnitManager:
             for rec in records:
                 existing[rec.domain] = rec.model_dump()
             write_json_utf8_lf(lock_path, {"version": "1.0", "units": existing})
+            build_cold_registry(self.config)
 
         return UnitInstallReport(
             source=source_label,
             dry_run=dry_run,
             installed=records,
             lockfile_path=str(lock_path),
+        )
+
+    def update_unit(
+        self,
+        domain: str,
+        *,
+        dry_run: bool = False,
+        run_external: bool = True,
+    ) -> UnitInstallReport:
+        """Update an installed unit from its pinned `units-lock.json` source, keeping overlays."""
+        lock_path = self.config.units_lockfile_path
+        if not lock_path.is_file():
+            raise FileNotFoundError(f"No units-lock.json found at {lock_path}")
+        loaded = json.loads(lock_path.read_text(encoding="utf-8"))
+        unit_entry = (loaded.get("units") or {}).get(domain.strip().lower())
+        if not isinstance(unit_entry, dict) or not unit_entry.get("source"):
+            raise FileNotFoundError(f"Unit `{domain}` has no pinned source in {lock_path}")
+        return self.install_unit(
+            str(unit_entry["source"]),
+            unit=domain.strip().lower(),
+            dry_run=dry_run,
+            run_external=run_external,
         )

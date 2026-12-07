@@ -277,7 +277,11 @@ class SetupOrchestrator:
         if not resolved_target.exists():
             raise FileNotFoundError(f"Target directory does not exist: {resolved_target}")
 
-        assessment = self.assessor.assess(resolved_target, profile_override=profile)
+        assessment = self.assessor.assess(
+            resolved_target,
+            profile_override=profile,
+            config=self.config,
+        )
         chosen_profile = assessment.recommended_profile
 
         archivist_summary = self._run_archivist(resolved_target, dry_run=dry_run)

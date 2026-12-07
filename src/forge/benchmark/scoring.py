@@ -58,6 +58,21 @@ def value_score(
     return round((gain * trigger_recall) / denom, 4)
 
 
+def harness_tax_pct(fixed_overhead_tokens: int, total_input_tokens: int) -> float:
+    """Percentage of input tokens consumed by fixed prompt/skill/tool overhead (HarnessTax)."""
+    if fixed_overhead_tokens <= 0 or total_input_tokens <= 0:
+        return 0.0
+    bounded = min(fixed_overhead_tokens, total_input_tokens)
+    return round((bounded / total_input_tokens) * 100.0, 2)
+
+
+def resource_utilization_rate(used_resources: int, bundled_resources: int) -> float:
+    """Fraction of bundled references/scripts actually inspected or executed."""
+    if bundled_resources <= 0:
+        return 1.0
+    return round(min(1.0, max(0.0, used_resources / bundled_resources)), 4)
+
+
 def estimate_cost_usd(
     input_tokens: int,
     output_tokens: int,

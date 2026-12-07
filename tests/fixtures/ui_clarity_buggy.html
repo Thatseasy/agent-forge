@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>UI Clarity Fixture</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: #181818;
+        color: #fff;
+      }
+      header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 44px;
+        background: #222;
+      }
+      aside {
+        position: fixed;
+        top: 44px;
+        left: 0;
+        width: 240px;
+        bottom: 0;
+        padding: 12px;
+        background: #1e1e1e;
+      }
+      .btn-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 100px);
+        gap: 6px;
+      }
+      .btn-grid button {
+        width: 100px;
+        height: 28px;
+      }
+      .popover {
+        position: fixed;
+        top: 20px;
+        left: 260px;
+        width: 240px;
+        max-height: 56px;
+        overflow-y: auto;
+        background: #242424;
+      }
+      .popover[hidden] {
+        display: none;
+      }
+      .popover [role="menuitem"] {
+        display: block;
+        height: 36px;
+      }
+    </style>
+  </head>
+  <body>
+    <header><span>App Title</span></header>
+    <aside>
+      <div class="btn-grid">
+        <button type="button">Do Nothing</button>
+        <button type="button">Notify</button>
+        <button type="button">Sleep</button>
+        <button type="button">Shutdown</button>
+      </div>
+      <button type="button">Settings &amp; Hardware</button>
+    </aside>
+    <main style="padding: 80px 20px 20px 260px">
+      <button id="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        Open Menu
+      </button>
+      <div id="menu-popover" class="popover" role="menu" aria-label="Broken menu" hidden>
+        <button type="button" role="menuitem">Keep original file (skip Recycle Bin)</button>
+        <button type="button" role="menuitem">Second Item</button>
+        <button type="button" role="menuitem">Third Item</button>
+      </div>
+    </main>
+    <script>
+      const btn = document.getElementById("menu-btn");
+      const pop = document.getElementById("menu-popover");
+      btn.addEventListener("click", () => {
+        const next = pop.hasAttribute("hidden");
+        if (next) {
+          pop.removeAttribute("hidden");
+          btn.setAttribute("aria-expanded", "true");
+        } else {
+          pop.setAttribute("hidden", "");
+          btn.setAttribute("aria-expanded", "false");
+        }
+      });
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          pop.setAttribute("hidden", "");
+          btn.setAttribute("aria-expanded", "false");
+        }
+      });
+    </script>
+  </body>
+</html>

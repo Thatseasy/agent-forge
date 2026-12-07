@@ -1,0 +1,22 @@
+suite_id: python-uv-service
+domain: python-backend
+description: Typed Python service with uv hygiene, safe error handling, and deterministic unit tests.
+fixture_dir: fixture
+tasks:
+  - id: task-1-typed-health-endpoint
+    prompt: >-
+      Add a typed health_status helper returning a structured dict without leaking environment secrets.
+    verifier_cmd: "pytest -q"
+    edge_case: false
+  - id: task-2-safe-config-loader
+    prompt: >-
+      Handle missing config files gracefully with explicit ValueError instead of bare except.
+    verifier_cmd: "pytest -q"
+    edge_case: true
+near_miss_prompts:
+  - "Design a 2-column CSS Grid settings drawer in React."
+  - "Write a Rust Tauri window drag handler."
+  - "Create a marketing email sequence for cold leads."
+soft_rubric:
+  - "Uses explicit type annotations and avoids bare except clauses."
+  - "Never logs or returns secret values from environment variables."

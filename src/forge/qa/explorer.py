@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -13,13 +14,15 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_json_utf8_lf, write_text_utf8_lf
+from forge.qa.dom_audit import DOMAuditIssue, crawl_and_audit_ui_states
+from forge.qa.freshness import StaleTargetDetail, check_runtime_target_freshness
 
 
 class QABugFinding(BaseModel):
     """Structured bug finding separating product bugs from locator-healing hints."""
 
     bug_id: str
-    category: str  # "console_error" | "network_error" | "layout_overflow" | "interaction"
+    category: str  # console|network|overflow|clipping|overlap|dom_clarity|stale_target|interaction
     severity: str
     message: str
     reproduction_hint: str
@@ -33,10 +36,12 @@ class QASessionReport(BaseModel):
     charter: str
     started_at: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     dry_run: bool = False
+    states_crawled: int = 0
     console_errors: list[str] = Field(default_factory=list)
     network_failures: list[str] = Field(default_factory=list)
     overflow_detected: bool = False
     overflow_metrics: dict[str, int] = Field(default_factory=dict)
+    stale_targets: list[str] = Field(default_factory=list)
     findings: list[QABugFinding] = Field(default_factory=list)
     video_clip_path: str = ""
     action_tape_path: str = ""
@@ -99,9 +104,12 @@ class QAExplorer:
         out_dir: Path | None = None,
         storage_state: Path | None = None,
         allowed_domains: list[str] | None = None,
+        target_dir: Path | None = None,
+        check_target: bool = True,
+        with_impeccable: bool = False,
         dry_run: bool = False,
     ) -> QASessionReport:
-        """Run exploratory QA against `url`, collecting console/network/overflow & VP9 clip."""
+        """Run exploratory QA against `url`, collecting console/network/overflow & DOM audits."""
         whitelist = allowed_domains or list(self.DEFAULT_ALLOWED_DOMAINS)
         _validate_url_allowed(url, whitelist)
 
@@ -120,6 +128,9 @@ class QAExplorer:
             clip_path=clip_path,
             tape_path=tape_path,
             storage_state=storage_state,
+            target_dir=target_dir,
+            check_target=check_target,
+            with_impeccable=with_impeccable,
         )
 
     def _run_dry_explore(
@@ -167,6 +178,9 @@ class QAExplorer:
         clip_path: Path,
         tape_path: Path,
         storage_state: Path | None,
+        target_dir: Path | None = None,
+        check_target: bool = True,
+        with_impeccable: bool = False,
     ) -> QASessionReport:
         from playwright.sync_api import sync_playwright
 
@@ -175,6 +189,8 @@ class QAExplorer:
         actions: list[dict[str, Any]] = []
         overflow_detected = False
         overflow_metrics: dict[str, int] = {}
+        dom_issues: list[DOMAuditIssue] = []
+        states_crawled = 1
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -203,45 +219,73 @@ class QAExplorer:
             )
 
             with page.screencast.start(path=clip_path, fps=5):
-                page.goto(url, wait_until="domcontentloaded", timeout=15_000)
-                actions.append({"step": 1, "action": "goto", "target": url})
+                if charter == "ui-clarity":
+                    summary = crawl_and_audit_ui_states(page, url=url)
+                    states_crawled = summary.states_crawled
+                    dom_issues = summary.issues
+                    actions.extend(summary.actions)
+                    overflow_detected = any(
+                        i.category == "layout_overflow" for i in dom_issues
+                    )
+                    if overflow_detected:
+                        overflow_metrics = {"scrollWidth": 1, "innerWidth": 0}
+                else:
+                    page.goto(url, wait_until="domcontentloaded", timeout=15_000)
+                    actions.append({"step": 1, "action": "goto", "target": url})
 
-                # Mobile overflow check (375x812)
-                dims = page.evaluate(
-                    "() => ({scrollWidth: document.documentElement.scrollWidth, "
-                    "innerWidth: window.innerWidth})"
-                )
-                sw = int(dims.get("scrollWidth", 0))
-                iw = int(dims.get("innerWidth", 0))
-                overflow_metrics = {"scrollWidth": sw, "innerWidth": iw}
-                overflow_detected = sw > iw
-                actions.append({"step": 2, "action": "check_overflow", **overflow_metrics})
+                    # Mobile overflow check (375x812)
+                    dims = page.evaluate(
+                        "() => ({scrollWidth: document.documentElement.scrollWidth, "
+                        "innerWidth: window.innerWidth})"
+                    )
+                    sw = int(dims.get("scrollWidth", 0))
+                    iw = int(dims.get("innerWidth", 0))
+                    overflow_metrics = {"scrollWidth": sw, "innerWidth": iw}
+                    overflow_detected = sw > iw
+                    actions.append({"step": 2, "action": "check_overflow", **overflow_metrics})
 
-                # Impatient double-click & adversarial boundary input if controls exist
-                if charter in {"all", "adversarial-empty"}:
-                    inputs = page.locator("input[type='text'], input:not([type]), textarea")
-                    if inputs.count() > 0:
-                        inputs.first.fill("A" * 310 + " 🚀 <test>")
-                        actions.append({"step": 3, "action": "adversarial_fill"})
+                    # Impatient double-click & adversarial boundary input if controls exist
+                    if charter in {"all", "adversarial-empty"}:
+                        inputs = page.locator("input[type='text'], input:not([type]), textarea")
+                        if inputs.count() > 0:
+                            inputs.first.fill("A" * 310 + " 🚀 <test>")
+                            actions.append({"step": 3, "action": "adversarial_fill"})
 
-                if charter in {"all", "impatient-user"}:
-                    buttons = page.locator("button, [role='button']")
-                    if buttons.count() > 0:
-                        buttons.first.dblclick(delay=80)
-                        actions.append({"step": 4, "action": "impatient_dblclick"})
+                    if charter in {"all", "impatient-user"}:
+                        buttons = page.locator("button, [role='button']")
+                        if buttons.count() > 0:
+                            buttons.first.dblclick(delay=80)
+                            actions.append({"step": 4, "action": "impatient_dblclick"})
 
-                page.wait_for_timeout(300)
+                    page.wait_for_timeout(300)
 
             context.close()
             browser.close()
+
+        resolved_target = target_dir or self.config.root
+        stale_details: list[StaleTargetDetail] = []
+        if check_target:
+            freshness = check_runtime_target_freshness(resolved_target)
+            stale_details = freshness.stale_targets
+
+        extra_findings: list[QABugFinding] = []
+        if with_impeccable and not url.startswith("file://"):
+            extra_findings.extend(self._run_impeccable_detect(resolved_target, url))
 
         write_text_utf8_lf(
             tape_path,
             "\n".join(json.dumps(a, ensure_ascii=False) for a in actions) + "\n",
         )
         findings = self._build_findings(
-            console_errors, network_failures, overflow_detected, overflow_metrics
+            console_errors,
+            network_failures,
+            overflow_detected,
+            overflow_metrics,
+            dom_issues=dom_issues,
+            stale_details=stale_details,
         )
+        findings.extend(extra_findings)
+
         # retain-on-failure: delete screencast clip if zero bugs discovered
         if not findings and clip_path.exists():
             clip_path.unlink(missing_ok=True)
@@ -258,7 +302,49 @@ class QAExplorer:
             overflow_detected=overflow_detected,
             overflow_metrics=overflow_metrics,
             findings=findings,
+            states_crawled=states_crawled,
+            stale_targets=[s.artifact_path for s in stale_details],
         )
+
+    @staticmethod
+    def _run_impeccable_detect(target_root: Path, url: str) -> list[QABugFinding]:
+        exe_name = "impeccable.cmd" if os.name == "nt" else "impeccable"
+        script = target_root / ".agents" / "skills" / "impeccable" / "scripts" / exe_name
+        if not script.is_file():
+            return []
+        try:
+            proc = subprocess.run(
+                [str(script), "detect", url, "--viewport", "1280x800", "--json"],
+                cwd=target_root,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                encoding="utf-8",
+                errors="replace",
+            )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                return []
+            data = json.loads(proc.stdout)
+            raw_findings = data.get("findings", []) if isinstance(data, dict) else []
+            out: list[QABugFinding] = []
+            for idx, item in enumerate(raw_findings[:10], start=1):
+                if not isinstance(item, dict):
+                    continue
+                rule = str(item.get("rule") or "impeccable")
+                msg = str(item.get("message") or item.get("summary") or rule)
+                out.append(
+                    QABugFinding(
+                        bug_id=f"BUG-IMP-{idx:03d}",
+                        category="dom_clarity",
+                        severity=str(item.get("severity") or "medium"),
+                        message=f"[{rule}] {msg}",
+                        reproduction_hint="Run `impeccable detect <url> --json`.",
+                        fix_classification="product_bug",
+                    )
+                )
+            return out
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+            return []
 
     @staticmethod
     def _build_findings(
@@ -266,6 +352,8 @@ class QAExplorer:
         network_failures: list[str],
         overflow_detected: bool,
         overflow_metrics: dict[str, int],
+        dom_issues: list[DOMAuditIssue] | None = None,
+        stale_details: list[StaleTargetDetail] | None = None,
     ) -> list[QABugFinding]:
         findings: list[QABugFinding] = []
         for idx, err in enumerate(console_errors, start=1):
@@ -290,7 +378,7 @@ class QAExplorer:
                     fix_classification="product_bug",
                 )
             )
-        if overflow_detected:
+        if overflow_detected and not dom_issues:
             findings.append(
                 QABugFinding(
                     bug_id="BUG-LAYOUT-001",
@@ -302,6 +390,30 @@ class QAExplorer:
                         f"innerWidth={overflow_metrics.get('innerWidth')}"
                     ),
                     reproduction_hint="Set viewport 375x812 and assert scrollWidth <= innerWidth.",
+                    fix_classification="product_bug",
+                )
+            )
+        for idx, issue in enumerate(dom_issues or [], start=1):
+            findings.append(
+                QABugFinding(
+                    bug_id=f"BUG-DOM-{idx:03d}",
+                    category=issue.category,
+                    severity=issue.severity,
+                    message=f"[{issue.state_id} | {issue.trigger_label}] {issue.message}",
+                    reproduction_hint=(
+                        f"Inspect {issue.selector_hint or 'element'} box={issue.bounding_box}."
+                    ),
+                    fix_classification="product_bug",
+                )
+            )
+        for idx, stale in enumerate(stale_details or [], start=1):
+            findings.append(
+                QABugFinding(
+                    bug_id=f"BUG-STALE-{idx:03d}",
+                    category="stale_target",
+                    severity="high",
+                    message=f"{stale.reason} ({stale.artifact_path})",
+                    reproduction_hint=f"Rebuild target via `{stale.rebuild_command}`.",
                     fix_classification="product_bug",
                 )
             )
@@ -320,6 +432,8 @@ class QAExplorer:
         overflow_detected: bool,
         overflow_metrics: dict[str, int],
         findings: list[QABugFinding],
+        states_crawled: int = 1,
+        stale_targets: list[str] | None = None,
     ) -> QASessionReport:
         spec_path_str = ""
         if findings:
@@ -333,10 +447,12 @@ class QAExplorer:
             target_url=url,
             charter=charter,
             dry_run=dry_run,
+            states_crawled=states_crawled,
             console_errors=console_errors,
             network_failures=network_failures,
             overflow_detected=overflow_detected,
             overflow_metrics=overflow_metrics,
+            stale_targets=stale_targets or [],
             findings=findings,
             video_clip_path=str(clip_path) if clip_path else "",
             action_tape_path=str(tape_path),

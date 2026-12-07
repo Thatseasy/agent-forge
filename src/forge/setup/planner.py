@@ -8,6 +8,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from forge.config import ForgeConfig
+from forge.units.registry import build_cold_registry, match_units_for_stack
+
 MaturityTier = Literal["prototype_3h_chat", "active_product", "mature_repo"]
 
 _IGNORED_DIRS = frozenset(
@@ -58,6 +61,7 @@ class ProjectAssessment(BaseModel):
     maturity: MaturityTier
     detected_stack: list[str] = Field(default_factory=list)
     recommended_profile: str = "superarchivist-boilerplate"
+    recommended_units: list[str] = Field(default_factory=list)
     signals: ProjectSignals
     existing_docs: list[str] = Field(default_factory=list)
     missing_artifacts: list[str] = Field(default_factory=list)
@@ -135,7 +139,12 @@ def _detect_stack_from_files(root: Path, files: list[Path]) -> list[str]:
 class ProjectAssessor:
     """Read-only inspector that classifies project maturity and required harness artifacts."""
 
-    def assess(self, target_dir: Path, profile_override: str = "") -> ProjectAssessment:
+    def assess(
+        self,
+        target_dir: Path,
+        profile_override: str = "",
+        config: ForgeConfig | None = None,
+    ) -> ProjectAssessment:
         """Inspect `target_dir` and return its maturity tier, stack, and missing artifacts."""
         resolved = target_dir.resolve()
         files = _iter_project_files(resolved)
@@ -220,12 +229,24 @@ class ProjectAssessor:
         recommendations = self._build_recommendations(maturity, signals, detected_stack)
         profile = profile_override.strip() or "superarchivist-boilerplate"
 
+        recommended_units: list[str] = []
+        if config is not None:
+            reg = build_cold_registry(config, write=False)
+            matches = match_units_for_stack(reg, detected_stack)
+            for unit in matches:
+                recommended_units.append(f"{unit.domain} (~{unit.tier1_tokens}t Tier-1)")
+                recommendations.append(
+                    f"Sync specialist unit `{unit.domain}` (~{unit.tier1_tokens}t Tier-1): "
+                    f"`agent-forge unit sync {unit.domain} --target .`"
+                )
+
         return ProjectAssessment(
             target_dir=str(resolved),
             project_name=resolved.name,
             maturity=maturity,
             detected_stack=detected_stack,
             recommended_profile=profile,
+            recommended_units=recommended_units,
             signals=signals,
             existing_docs=existing_docs,
             missing_artifacts=missing,

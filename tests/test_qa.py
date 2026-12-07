@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from forge.config import ForgeConfig
-from forge.qa import QAExplorer, audit_qa_video
+from forge.qa import QAExplorer, audit_qa_video, check_runtime_target_freshness
 
 
 def test_qa_blocks_unlisted_external_domain(tmp_path: Path) -> None:
@@ -72,3 +74,54 @@ def test_cli_qa_dry_run_localhost(tmp_path: Path) -> None:
     assert (out_dir / "reproduction_001.spec.ts").exists()
     assert (out_dir / "session_vp9.webm").exists()
     assert (out_dir / "qa_report.json").exists()
+
+
+def test_qa_ui_clarity_crawls_drawers_and_flags_dom_violations(tmp_path: Path) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    fixture_url = (repo_root / "tests" / "fixtures" / "ui_clarity_buggy.html").resolve().as_uri()
+    out_dir = tmp_path / "ui-clarity-out"
+
+    cfg = ForgeConfig(root=repo_root)
+    report = QAExplorer(cfg).explore(
+        url=fixture_url,
+        charter="ui-clarity",
+        out_dir=out_dir,
+        check_target=False,
+        dry_run=False,
+    )
+
+    assert report.states_crawled >= 2
+    categories = {f.category for f in report.findings}
+    messages = "\n".join(f.message for f in report.findings)
+    assert "layout_clipping" in categories
+    assert "layout_overlap" in categories
+    assert "dom_clarity" in categories
+    assert "Equal-sized button grid" in messages
+    assert "Settings & Hardware" in messages
+    assert "Keep original file (skip Recycle Bin)" in messages
+
+
+def test_runtime_target_freshness_detects_stale_and_fresh_tauri_binary(tmp_path: Path) -> None:
+    gui = tmp_path / "gui"
+    src_file = gui / "src" / "App.tsx"
+    src_file.parent.mkdir(parents=True)
+    src_file.write_text("export const App = () => null;\n", encoding="utf-8", newline="\n")
+
+    tauri_dir = gui / "src-tauri"
+    tauri_dir.mkdir(parents=True)
+    (tauri_dir / "Cargo.toml").write_text('[package]\nname = "demo-gui"\n', encoding="utf-8")
+    bin_path = tauri_dir / "target" / "release" / "demo-gui.exe"
+    bin_path.parent.mkdir(parents=True)
+    bin_path.write_bytes(b"MZ")
+
+    now = time.time()
+    os.utime(bin_path, (now - 100, now - 100))
+    os.utime(src_file, (now, now))
+
+    stale_rep = check_runtime_target_freshness(tmp_path)
+    assert not stale_rep.is_fresh
+    assert any(s.kind == "tauri_binary" for s in stale_rep.stale_targets)
+
+    os.utime(bin_path, (now + 10, now + 10))
+    fresh_rep = check_runtime_target_freshness(tmp_path)
+    assert fresh_rep.is_fresh

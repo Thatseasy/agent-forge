@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -762,3 +763,108 @@ def test_global_hooks_fail_safe_on_malformed_stdin(tmp_path: Path) -> None:
         )
         assert proc.returncode == 0
         assert json.loads(proc.stdout.strip()) in ({}, {"decision": "allow"})
+
+
+def test_stop_quality_nudge_flags_ui_qa_and_stale_tauri_binary_once(tmp_path: Path) -> None:
+    root = _setup_workspace(tmp_path)
+    gui_src = root / "gui" / "src"
+    gui_src.mkdir(parents=True)
+    tsx = gui_src / "Panel.tsx"
+    tsx.write_text("export const Panel = () => <div />;\n", encoding="utf-8", newline="\n")
+
+    tauri_dir = root / "gui" / "src-tauri"
+    tauri_dir.mkdir(parents=True)
+    (tauri_dir / "Cargo.toml").write_text('[package]\nname = "app-gui"\n', encoding="utf-8")
+    exe = tauri_dir / "target" / "release" / "app-gui.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"MZ")
+
+    subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, capture_output=True)
+
+    now = time.time()
+    os.utime(exe, (now - 100, now - 100))
+    tsx.write_text("export const Panel = () => <span>v2</span>;\n", encoding="utf-8", newline="\n")
+    os.utime(tsx, (now, now))
+
+    cid = "conv-ui-stop"
+    first = _run_hook(
+        "stop_quality_nudge.py",
+        {"conversationId": cid, "fullyIdle": True, "executionNum": 0, "continuationActive": False},
+        root,
+    )
+    assert first["decision"] == "continue"
+    assert "ui-clarity" in first["reason"]
+    assert "app-gui.exe" in first["reason"]
+
+    second = _run_hook(
+        "stop_quality_nudge.py",
+        {"conversationId": cid, "fullyIdle": True, "executionNum": 0, "continuationActive": False},
+        root,
+    )
+    assert second["decision"] == "stop"
+
+    # Also verify post_tool_tracker marks walkthrough_completed for `agent-forge qa`
+    _run_hook(
+        "post_tool_tracker.py",
+        {
+            "conversationId": "conv-qa-track",
+            "toolCall": {
+                "name": "run_command",
+                "args": {
+                    "CommandLine": "agent-forge qa --url http://localhost:4180 --charter ui-clarity"
+                },
+            },
+        },
+        root,
+    )
+    state = json.loads((root / ".agents" / "state" / "session_state.json").read_text("utf-8"))
+    assert state["conv-qa-track"]["walkthrough_completed"] is True
+
+
+def test_global_and_repo_trackers_record_adhoc_skill_reads(tmp_path: Path) -> None:
+    root = _setup_workspace(tmp_path)
+    _run_hook(
+        "post_tool_tracker.py",
+        {
+            "conversationId": "conv-adhoc",
+            "toolCall": {
+                "name": "read_file",
+                "args": {"Path": ".agents/skills/menu-clarity-architecture/SKILL.md"},
+            },
+        },
+        root,
+    )
+    metrics_lines = (root / ".agents" / "state" / "metrics.jsonl").read_text("utf-8").splitlines()
+    assert any("menu-clarity-architecture" in ln for ln in metrics_lines)
+
+    env = {
+        "AGENT_FORGE_HOME": str(tmp_path / "forge-home"),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"),
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONUTF8": "1",
+    }
+    proc = subprocess.run(
+        [sys.executable, "-I", str(GLOBAL_HOOKS_DIR / "tracker.py")],
+        cwd=tmp_path,
+        input=json.dumps(
+            {
+                "toolCall": {
+                    "name": "read_file",
+                    "args": {"Path": str(tmp_path / "skills" / "my-skill" / "SKILL.md")},
+                }
+            }
+        ),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=5,
+        check=True,
+    )
+    assert json.loads(proc.stdout.strip()) == {}
+    gmetrics = (tmp_path / "forge-home" / "state" / "global_metrics.jsonl").read_text("utf-8")
+    assert '"skill_name": "my-skill"' in gmetrics

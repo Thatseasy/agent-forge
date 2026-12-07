@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,14 +18,15 @@ from forge.benchmark.grader import (
 from forge.benchmark.models import ArmMetrics, BenchmarkReport, EvalSuite, TrialTelemetry
 from forge.benchmark.runner import IsolatedRunner
 from forge.benchmark.scoring import (
+    harness_tax_pct,
     normalized_gain,
     pass_at_k,
     pass_pow_k,
     value_score,
 )
 from forge.benchmark.skill_pack import resolve_skill_dirs, skill_pack_name
-from forge.benchmark.trigger_eval import evaluate_triggers
-from forge.config import ForgeConfig, write_json_utf8_lf
+from forge.benchmark.trigger_eval import evaluate_triggers, sample_distractor_dirs
+from forge.config import ForgeConfig, estimate_tokens, write_json_utf8_lf
 
 
 class AblationArena:
@@ -49,6 +52,9 @@ class AblationArena:
         trials: int = 3,
         compare_models: list[str] | None = None,
         dry_run: bool = False,
+        distractors: int = 0,
+        distractor_dirs: list[Path] | None = None,
+        include_held_out: bool = False,
     ) -> BenchmarkReport:
         """Run complete Stage 3 benchmark and write `BENCHMARK.json` into `underdog_dir`."""
         if not resolve_skill_dirs(underdog_dir):
@@ -62,10 +68,17 @@ class AblationArena:
         skill_dirs = [underdog_dir]
         if hype_dir is not None:
             skill_dirs.append(hype_dir)
+        resolved_distractors = distractor_dirs
+        if resolved_distractors is None and distractors > 0:
+            exclude = {skill_pack_name(p) for p in skill_dirs}
+            resolved_distractors = sample_distractor_dirs(
+                self.config, exclude_names=exclude, limit=distractors
+            )
         trigger_metrics = evaluate_triggers(
             suite,
             skill_dirs,
             metrics_jsonl=self.config.state_dir / "metrics.jsonl",
+            distractor_dirs=resolved_distractors,
         )
         recall_by_name = {tm.skill_name: tm.trigger_recall for tm in trigger_metrics}
         for sdir, tm in zip(skill_dirs, trigger_metrics, strict=False):
@@ -84,6 +97,14 @@ class AblationArena:
 
         try:
             for arm_key, _label, arm_skill_dir in arms_spec:
+                arm_fixed_tokens = 0
+                if arm_skill_dir is not None:
+                    for mod_dir in resolve_skill_dirs(arm_skill_dir) or [arm_skill_dir]:
+                        smd = mod_dir / "SKILL.md"
+                        if smd.is_file():
+                            arm_fixed_tokens += estimate_tokens(
+                                smd.read_text(encoding="utf-8", errors="replace")
+                            )
                 for task in suite.tasks:
                     for trial_idx in range(1, trials + 1):
                         tel, regrade_dir = self.runner.run_trial(
@@ -95,6 +116,8 @@ class AblationArena:
                             dry_run=dry_run,
                             base_repo=base_repo,
                         )
+                        if arm_fixed_tokens and tel.fixed_overhead_tokens == 0:
+                            tel = tel.model_copy(update={"fixed_overhead_tokens": arm_fixed_tokens})
                         try:
                             if tel.infra_ok:
                                 patch_key = hashlib.sha256(
@@ -159,6 +182,23 @@ class AblationArena:
                 dry_run=dry_run,
             )
 
+        held_out_rate: float | None = None
+        if include_held_out:
+            held_dir = self.config.evals_held_out_dir / suite_name
+            if held_dir.is_dir():
+                if dry_run:
+                    held_out_rate = 1.0
+                else:
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "pytest", "-q"],
+                        cwd=held_dir,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                        check=False,
+                    )
+                    held_out_rate = 1.0 if proc.returncode == 0 else 0.0
+
         report = BenchmarkReport(
             suite_id=suite.suite_id,
             isolation=self.isolation,
@@ -167,6 +207,7 @@ class AblationArena:
             arms=arm_metrics,
             arbitrage_matrix=arbitrage_matrix,
             judge=judge_res,
+            held_out_pass_rate=held_out_rate,
             trial_records=all_trials,
         )
         write_json_utf8_lf(underdog_dir / "BENCHMARK.json", report.model_dump())
@@ -186,8 +227,10 @@ class AblationArena:
             c = sum(1 for t in subset if t.passed)
             infra_fails = sum(1 for t in subset if not t.infra_ok)
             tot_in = sum(t.input_tokens for t in subset)
+            tot_fixed = sum(t.fixed_overhead_tokens for t in subset)
             tot_cache = sum(t.cache_read_input_tokens for t in subset)
             hit_rate = round(tot_cache / max(1, tot_in), 4)
+            tax_pct = harness_tax_pct(tot_fixed, tot_in) if tot_in > 0 else 0.0
             raw[arm_key] = ArmMetrics(
                 arm=arm_key,
                 skill_name=skill_name,
@@ -200,6 +243,7 @@ class AblationArena:
                 mean_latency_s=round(sum(t.latency_s for t in subset) / max(1, n), 3),
                 mean_tool_calls=round(sum(t.tool_calls for t in subset) / max(1, n), 2),
                 cache_hit_rate=hit_rate,
+                harness_tax_pct=tax_pct,
             )
 
         vanilla = raw["vanilla"]

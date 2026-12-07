@@ -1,6 +1,6 @@
 {
   "lockfile_version": "1.0",
-  "updated_at": "2026-12-01T15:39:10.198693+00:00",
+  "updated_at": "2026-12-07T05:03:00.521669+00:00",
   "skills": {
     ".agents/skills/forge-benchmark": {
       "name": "forge-benchmark",
@@ -12,19 +12,47 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 214,
-      "status": "active"
+      "status": "active",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "b2b80f2e1007b50138ad7e6966ee3eae9dfe3ab586a24ff7ec3b6cd805807543",
+          "recorded_at": "2026-12-06T10:51:43.486288+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\forge-benchmark\\0.1.0-b2b80f2e"
+        }
+      ]
     },
     ".agents/skills/forge-qa-explorer": {
       "name": "forge-qa-explorer",
       "path": ".agents/skills/forge-qa-explorer",
-      "version": "0.1.0",
-      "sha256": "770b8f3a7f252d7335f0a959bd426fc047b9feca6a79a520efbe5b0b64a64fd5",
+      "version": "0.1.1",
+      "sha256": "95b744b16ca601db7267919bbc64028779abf402bbc2e64a85fb3ea0237b1d34",
       "source_url": "local",
       "last_benchmarked": "",
       "pass_pow_3": null,
       "value_score": null,
-      "token_estimate": 235,
-      "status": "active"
+      "token_estimate": 272,
+      "status": "active",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.1",
+          "sha256": "95b744b16ca601db7267919bbc64028779abf402bbc2e64a85fb3ea0237b1d34",
+          "recorded_at": "2026-12-06T10:51:43.487898+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\forge-qa-explorer\\0.1.1-95b744b1"
+        }
+      ]
     },
     ".agents/skills/forge-research": {
       "name": "forge-research",
@@ -36,7 +64,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 229,
-      "status": "active"
+      "status": "active",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "0cde8b7e75606254fead01cf6753e5cdb7c094782992322be9c199d18255ddc9",
+          "recorded_at": "2026-12-06T10:51:43.489459+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\forge-research\\0.1.0-0cde8b7e"
+        }
+      ]
     },
     ".agents/skills/superarchivist-setup": {
       "name": "superarchivist-setup",
@@ -48,7 +90,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 737,
-      "status": "active"
+      "status": "active",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.1",
+          "sha256": "8a8e6a7aa70f7f58c444f740c7273d020922ef17451db601a227f820c832087a",
+          "recorded_at": "2026-12-06T10:51:43.491043+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\superarchivist-setup\\0.1.1-8a8e6a7a"
+        }
+      ]
     },
     "library/skills/demo-hype": {
       "name": "demo-hype",
@@ -60,7 +116,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 238,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "a3a997d4111fc8dcdc8982a35c1650ae853c73b304913c1993590580428725b8",
+          "recorded_at": "2026-12-06T10:51:43.492470+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\demo-hype\\0.1.0-a3a997d4"
+        }
+      ]
     },
     "library/skills/git-hygiene": {
       "name": "git-hygiene",
@@ -72,7 +142,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 129,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "6e3ce51a2443afe49b4ca21bccff20fd432bd35a927ed9bbcaa936d5ad6ffe34",
+          "recorded_at": "2026-12-06T10:51:43.493991+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\git-hygiene\\0.1.0-6e3ce51a"
+        }
+      ]
     },
     "library/skills/playwright-triage": {
       "name": "playwright-triage",
@@ -84,7 +168,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 131,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "558651956f7b9d9eb97c2eaa75d21aa9d9342299c7e88e90b651a61f8042f910",
+          "recorded_at": "2026-12-06T10:51:43.495493+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\playwright-triage\\0.1.0-55865195"
+        }
+      ]
     },
     "library/skills/python-cli-clean": {
       "name": "python-cli-clean",
@@ -96,7 +194,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 129,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "02ac44d4a155b62c0dc316c0db5667c08f2a11885b252b2f4b8aa8a84f293fb3",
+          "recorded_at": "2026-12-06T10:51:43.497064+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\python-cli-clean\\0.1.0-02ac44d4"
+        }
+      ]
     },
     "library/skills/superarchivist-setup": {
       "name": "superarchivist-setup",
@@ -108,7 +220,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 737,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.1",
+          "sha256": "8a8e6a7aa70f7f58c444f740c7273d020922ef17451db601a227f820c832087a",
+          "recorded_at": "2026-12-06T10:51:43.497641+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\superarchivist-setup\\0.1.1-8a8e6a7a"
+        }
+      ]
     },
     "library/skills/uv-project-setup": {
       "name": "uv-project-setup",
@@ -120,7 +246,21 @@
       "pass_pow_3": null,
       "value_score": null,
       "token_estimate": 119,
-      "status": "canary"
+      "status": "canary",
+      "harm_flagged": false,
+      "history": [
+        {
+          "version": "0.1.0",
+          "sha256": "01f528f68eeeaed9d6b0957c2a65eff398b4d8f6530fc98bcf004036ea862a14",
+          "recorded_at": "2026-12-06T10:51:43.499141+00:00",
+          "pass_pow_3": null,
+          "value_score": null,
+          "benefit_delta": null,
+          "harm_count": 0,
+          "status": "promoted",
+          "snapshot_dir": "C:\\Dev\\agent-forge\\archive\\snapshots\\uv-project-setup\\0.1.0-01f528f6"
+        }
+      ]
     }
   }
 }

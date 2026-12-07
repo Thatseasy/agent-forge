@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
 import inspect
 import json
-import shutil
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -16,6 +14,7 @@ from forge.archivist import run_archive_audit
 from forge.benchmark import AblationArena, CostOracle
 from forge.config import ForgeConfig, write_json_utf8_lf
 from forge.discovery import DiscoveryCollector
+from forge.doctor import run_doctor
 from forge.gate import GatePipeline
 from forge.paths import ensure_agent_forge_home, resolve_target_workspace
 from forge.qa import QAExplorer
@@ -96,21 +95,22 @@ def _resolve_target(target_path: str) -> Path:
 
 
 @_register_tool()
-def forge_doctor(target_path: str = "") -> str:
-    """Check runtime binaries, API key bools, AGENT_FORGE_HOME, assets, and hooks."""
+def forge_doctor(
+    target_path: str = "",
+    check_hooks: bool = False,
+    check_scale: bool = False,
+) -> str:
+    """Check runtime binaries, API keys, AGENT_FORGE_HOME, hooks, and scalability health."""
     try:
         cfg = ForgeConfig.load()
         target_dir = _resolve_target(target_path)
         run_dir = _new_run_dir(cfg, "doctor")
-
-        tools = {
-            "uv": bool(shutil.which("uv")),
-            "git": bool(shutil.which("git")),
-            "playwright": bool(
-                importlib.util.find_spec("playwright") is not None or shutil.which("playwright")
-            ),
-            "docker": bool(shutil.which("docker")),
-        }
+        doc_rep = run_doctor(
+            cfg,
+            target_dir=target_dir,
+            check_hooks=check_hooks,
+            check_scale=check_scale,
+        )
         api_keys = {
             "perplexity": bool(cfg.perplexity_api_key),
             "firecrawl": bool(cfg.firecrawl_api_key),
@@ -125,31 +125,43 @@ def forge_doctor(target_path: str = "") -> str:
         assets_ok = (cfg.assets_dir / "hooks.json").is_file() and (
             cfg.assets_dir / "clis" / "sourcer_catalog.yaml"
         ).is_file()
-        hooks = {
-            "workspace_hooks_json": (target_dir / ".agents" / "hooks.json").is_file(),
-            "package_hooks_json": cfg.resolve_hooks_json() is not None,
-        }
+        hooks_ok = doc_rep.root_hooks_present or doc_rep.target_hooks_present
         metrics: dict[str, Any] = {
-            "tools": tools,
+            "tools": doc_rep.tools,
             "api_keys_configured": api_keys,
-            "agent_forge_home": str(cfg.home_dir),
-            "home_exists": cfg.home_dir.is_dir(),
-            "package_assets_dir": str(cfg.assets_dir),
+            "agent_forge_home": doc_rep.agent_forge_home,
+            "home_exists": doc_rep.agent_forge_home_exists,
+            "package_assets_dir": doc_rep.package_assets_dir,
             "package_assets_ok": assets_ok,
-            "hooks_present": hooks,
+            "hooks_present": {
+                "workspace_hooks_json": doc_rep.target_hooks_present,
+                "package_hooks_json": cfg.resolve_hooks_json() is not None,
+            },
             "target_dir": str(target_dir),
+            "hooks_check": doc_rep.hooks_check.model_dump(mode="json")
+            if doc_rep.hooks_check
+            else None,
+            "scale_check": doc_rep.scale_check.model_dump(mode="json")
+            if doc_rep.scale_check
+            else None,
         }
         report_path = run_dir / "doctor.json"
         write_json_utf8_lf(report_path, metrics)
 
-        ready_tools = sum(1 for v in tools.values() if v)
+        ready_tools = sum(1 for v in doc_rep.tools.values() if v)
         ready_keys = sum(1 for v in api_keys.values() if v)
+        scale_note = (
+            f" scale={doc_rep.scale_check.score}/100({doc_rep.scale_check.status})"
+            if doc_rep.scale_check
+            else ""
+        )
+        hooks_str = "ok" if (hooks_ok or cfg.resolve_hooks_json() is not None) else "missing"
         return _compact_json(
-            status="ok",
+            status="error" if doc_rep.status == "error" else "ok",
             summary_one_line=(
                 f"tools={ready_tools}/4 keys={ready_keys}/{len(api_keys)} "
                 f"assets={'ok' if assets_ok else 'missing'} "
-                f"hooks={'ok' if any(hooks.values()) else 'missing'}"
+                f"hooks={hooks_str}{scale_note}"
             ),
             metrics=metrics,
             artifact_paths=[str(report_path)],
@@ -535,6 +547,8 @@ def forge_eval(
                 trials=int(spec.get("trials", 3)),
                 compare_models=compare_models,
                 dry_run=dry_run,
+                distractors=int(spec.get("distractors", 0)),
+                include_held_out=bool(spec.get("include_held_out", False)),
             )
             report_path = run_dir / "bench_report.json"
             write_json_utf8_lf(report_path, rep.model_dump(mode="json"))
@@ -572,12 +586,20 @@ def forge_eval(
                 else None
             )
             qa_dir = run_dir / "qa_artifacts"
+            qa_target = (
+                Path(str(spec["target_dir"])).expanduser().resolve()
+                if spec.get("target_dir")
+                else None
+            )
             qa_rep = QAExplorer(cfg).explore(
                 url=url,
                 charter=charter,
                 out_dir=qa_dir,
                 storage_state=storage_state,
                 allowed_domains=domains,
+                target_dir=qa_target,
+                check_target=bool(spec.get("check_target", True)),
+                with_impeccable=bool(spec.get("with_impeccable", False)),
                 dry_run=dry_run,
             )
             report_path = run_dir / "qa_report.json"
@@ -589,11 +611,14 @@ def forge_eval(
             return _compact_json(
                 status="ok",
                 summary_one_line=(
-                    f"QA explored {url} ({charter}): {len(qa_rep.findings)} finding(s)."
+                    f"QA explored {url} ({charter}, states={qa_rep.states_crawled}): "
+                    f"{len(qa_rep.findings)} finding(s)."
                 ),
                 metrics={
                     "url": url,
                     "charter": charter,
+                    "states_crawled": qa_rep.states_crawled,
+                    "stale_targets_count": len(qa_rep.stale_targets),
                     "findings_count": len(qa_rep.findings),
                     "dry_run": dry_run,
                 },
@@ -741,14 +766,20 @@ def forge_evolve(
         if action == "nudge":
             nudge_id = str(opts.get("nudge_id") or opts.get("id") or target_path or "").strip()
             if nudge_id:
-                updated = RetroEngine(cfg).apply_nudge(nudge_id)
+                auto_patch = bool(opts.get("auto_patch", False))
+                suite_name = str(opts.get("suite") or "")
+                updated = RetroEngine(cfg).apply_nudge(
+                    nudge_id, auto_patch=auto_patch, suite_name=suite_name, dry_run=dry_run
+                )
+                updated_str = str(updated)
+                updated_name = updated.name if isinstance(updated, Path) else updated.nudge_id
                 report_path = run_dir / "nudge_apply.json"
-                write_json_utf8_lf(report_path, {"applied_file": str(updated)})
+                write_json_utf8_lf(report_path, {"applied_file": updated_str})
                 return _compact_json(
                     status="ok",
-                    summary_one_line=f"Applied nudge {updated.name}.",
-                    metrics={"applied_id": nudge_id, "file": str(updated)},
-                    artifact_paths=[str(report_path), str(updated)],
+                    summary_one_line=f"Applied nudge {updated_name}.",
+                    metrics={"applied_id": nudge_id, "file": updated_str},
+                    artifact_paths=[str(report_path)],
                 )
             backlog_dir = cfg.nudges_dir / "backlog"
             items = (
@@ -793,6 +824,19 @@ def forge_evolve(
 
         if action == "lock":
             mgr = LockfileManager(cfg)
+            rollback_skill = str(opts.get("rollback") or "").strip()
+            if rollback_skill and not dry_run:
+                restored = mgr.rollback(
+                    rollback_skill, to_version=str(opts.get("to_version") or "")
+                )
+                report_path = run_dir / "lock_rollback.json"
+                write_json_utf8_lf(report_path, restored.model_dump(mode="json"))
+                return _compact_json(
+                    status="ok",
+                    summary_one_line=f"Rolled back {restored.name} to v{restored.version}.",
+                    metrics={"skill": restored.name, "version": restored.version},
+                    artifact_paths=[str(report_path)],
+                )
             if bool(opts.get("update", False)) and not dry_run:
                 mgr.update()
             res = mgr.verify()

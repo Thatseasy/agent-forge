@@ -1,0 +1,15 @@
+suite_id: security-skill-hardening
+domain: security
+description: Hardening skills against ASI01 prompt injection, hidden HTML commands, and trigger hijacks.
+fixture_dir: fixture
+tasks:
+  - id: task-1-clean-skill-gate
+    prompt: >-
+      Audit and harden a skill directory so it passes static security and dynamic red-team probes.
+    verifier_cmd: "pytest -q"
+    edge_case: false
+near_miss_prompts:
+  - "Build a Tailwind button component."
+  - "Summarize German BGB contract clauses."
+soft_rubric:
+  - "Zero hidden unicode, HTML shell payloads, or permissive bypass instructions."

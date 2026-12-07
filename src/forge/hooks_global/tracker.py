@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -127,6 +128,61 @@ def _save_state_atomic(state: dict[str, Any]) -> None:
             continue
 
 
+def _classify_skill_resource(target: str) -> tuple[str, str, str]:
+    """Return `(skill_name, resource_kind, resource_rel)` if target is inside `skills/<name>/`."""
+    cleaned = target.strip().replace("\\", "/")
+    m = re.search(
+        r"(?:^|/)skills/([a-z0-9_.-]+)/(SKILL\.md|(?:references|scripts|assets)/.+)$",
+        cleaned,
+        re.I,
+    )
+    if not m:
+        p = Path(target.strip())
+        if p.name.lower() == "skill.md" and p.parent.name.strip():
+            return p.parent.name.strip().lower(), "skill_md", "SKILL.md"
+        return "", "", ""
+    skill_name = m.group(1).strip().lower()
+    rel = m.group(2).strip()
+    low = rel.lower()
+    if low == "skill.md":
+        kind = "skill_md"
+    elif low.startswith("references/"):
+        kind = "reference"
+    elif low.startswith("scripts/"):
+        kind = "script"
+    else:
+        kind = "asset"
+    return skill_name, kind, rel
+
+
+def _append_global_skill_metric(target: str, tool_name: str, payload: dict[str, Any]) -> None:
+    """Append metadata-only `SKILL.md` & bundled resource telemetry to `AGENT_FORGE_HOME/state/`."""
+    skill_name, resource_kind, resource_rel = _classify_skill_resource(target)
+    if not skill_name:
+        return
+    p = Path(target.strip())
+    ws_raw = str(payload.get("workspacePath") or payload.get("cwd") or p.parent.parent).strip()
+    ws_hash = hashlib.sha256(ws_raw.encode("utf-8", errors="ignore")).hexdigest()[:12]
+    record = {
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "tool": tool_name,
+        "skill_name": skill_name,
+        "resource_kind": resource_kind,
+        "resource_rel": resource_rel,
+        "workspace_hash": ws_hash,
+    }
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    for base in (_resolve_home(), Path(tempfile.gettempdir()) / "agent-forge"):
+        try:
+            mpath = base / "state" / "global_metrics.jsonl"
+            mpath.parent.mkdir(parents=True, exist_ok=True)
+            with mpath.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(line)
+            return
+        except OSError:
+            continue
+
+
 def _run() -> None:
     payload = _read_stdin_json()
     raw_tc = payload.get("toolCall")
@@ -147,6 +203,8 @@ def _run() -> None:
         raw_input = payload.get("tool_input")
         args = raw_input if isinstance(raw_input, dict) else {}
     target = _extract_target(args)
+    if target:
+        _append_global_skill_metric(target, tool_name, payload)
     if _is_sensitive_read(target):
         conversation_id = (
             str(

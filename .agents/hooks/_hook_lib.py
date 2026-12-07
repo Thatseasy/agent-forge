@@ -78,6 +78,10 @@ def get_session(all_state: dict[str, Any], conversation_id: str) -> dict[str, An
     entry.setdefault("tests_ran", False)
     entry.setdefault("stop_nudged", False)
     entry.setdefault("last_prompt_hash", "")
+    entry.setdefault("tool_calls", 0)
+    entry.setdefault("error_count", 0)
+    entry.setdefault("retry_streaks", {})
+    entry.setdefault("max_retry_streak", 0)
     return entry
 
 

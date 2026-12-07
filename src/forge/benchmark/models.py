@@ -59,6 +59,8 @@ class TrialTelemetry(BaseModel):
     diff_lines: int = 0
     patch_text: str = ""
     error: str = ""
+    skill_resources_read: list[str] = Field(default_factory=list)
+    fixed_overhead_tokens: int = 0
 
 
 class TriggerMetrics(BaseModel):
@@ -72,6 +74,10 @@ class TriggerMetrics(BaseModel):
     trigger_recall: float = 0.0
     trigger_precision: float = 0.0
     f1: float = 0.0
+    distractor_count: int = 0
+    top1_selection_rate: float = 0.0
+    top3_selection_rate: float = 0.0
+    false_trigger_competitors: list[str] = Field(default_factory=list)
 
 
 class ArmMetrics(BaseModel):
@@ -90,6 +96,8 @@ class ArmMetrics(BaseModel):
     cache_hit_rate: float
     normalized_gain: float = 0.0
     value_score: float = 0.0
+    harness_tax_pct: float = 0.0
+    resource_utilization_rate: float | None = None
 
 
 class JudgePairResult(BaseModel):
@@ -114,4 +122,5 @@ class BenchmarkReport(BaseModel):
     arms: dict[str, ArmMetrics] = Field(default_factory=dict)
     arbitrage_matrix: list[dict[str, Any]] = Field(default_factory=list)
     judge: JudgePairResult | None = None
+    held_out_pass_rate: float | None = None
     trial_records: list[TrialTelemetry] = Field(default_factory=list)

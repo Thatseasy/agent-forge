@@ -12,7 +12,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 from forge.config import ForgeConfig, write_text_utf8_lf
+from forge.refine.autopatch import AutoPatchResult, run_gated_autopatch
 from forge.units.playbook import TeamPlaybookRecord, record_team_playbook
+from forge.units.registry import build_cold_registry, match_units_for_stack
 
 NudgeTarget = Literal[
     "agents_md",
@@ -86,8 +88,15 @@ class RetroEngine:
             saved.append(nudge.model_copy(update={"backlog_file": str(out_path)}))
         return saved
 
-    def apply_nudge(self, nudge_id: str) -> Path:
-        """Apply a backlog nudge by ID or filename stem and mark it applied."""
+    def apply_nudge(
+        self,
+        nudge_id: str,
+        *,
+        auto_patch: bool = False,
+        suite_name: str = "",
+        dry_run: bool = False,
+    ) -> Path | AutoPatchResult:
+        """Apply a backlog nudge by ID or stem (optionally via gated auto-patch loop)."""
         backlog_dir = self.config.nudges_dir / "backlog"
         if not backlog_dir.exists():
             raise FileNotFoundError(f"No nudge backlog found at {backlog_dir}")
@@ -102,11 +111,17 @@ class RetroEngine:
         if match is None:
             raise FileNotFoundError(f"Nudge `{nudge_id}` not found in {backlog_dir}")
 
+        if auto_patch:
+            return run_gated_autopatch(
+                self.config, match, suite_name=suite_name, dry_run=dry_run
+            )
+
         text = match.read_text(encoding="utf-8", errors="replace")
         updated = text.replace("applied: false", "applied: true", 1)
         if "## Applied" not in updated:
             updated += f"\n## Applied\n- Applied at {datetime.now(UTC).isoformat()}\n"
-        write_text_utf8_lf(match, updated)
+        if not dry_run:
+            write_text_utf8_lf(match, updated)
         return match
 
     def _retro_session(self, transcript_path: Path | None, dry_run: bool) -> list[NudgeProposal]:
@@ -127,16 +142,28 @@ class RetroEngine:
                 correction_hits.append(text.strip()[:160])
 
         for idx, (err, count) in enumerate(sorted(error_counts.items()), start=1):
-            target: NudgeTarget = "new_linter" if "lint" in err.lower() else "new_hook"
+            is_retry_storm = count >= 3
+            target: NudgeTarget = (
+                "new_linter"
+                if "lint" in err.lower()
+                else ("new_hook" if is_retry_storm else "new_hook")
+            )
+            title = (
+                f"Automate deterministic check for retry storm ({count}x)"
+                if is_retry_storm
+                else f"Prevent recurring tool failure ({count}x)"
+            )
             nudges.append(
                 NudgeProposal(
                     id=f"session-err-{idx}",
                     slug=self._slug(f"guard-{err[:28]}"),
                     mode="session",
                     target=target,
-                    title=f"Prevent recurring tool failure ({count}x)",
+                    title=title,
                     rationale=f"Observed `{err}` {count} time(s) in session telemetry.",
-                    proposed_change=f"Add targeted pre-check or lint rule for: `{err}`.",
+                    proposed_change=(
+                        f"Add deterministic pre-check/hook or QA assertion for: `{err}`."
+                    ),
                 )
             )
 
@@ -153,6 +180,30 @@ class RetroEngine:
                     proposed_change=f"Add one-line Scar-Tissue rule for: {corr}",
                 )
             )
+
+        # Surface unactivated Cold Library units matching observed friction keywords
+        friction_tokens = list(error_counts.keys()) + correction_hits
+        if friction_tokens and not dry_run:
+            reg = build_cold_registry(self.config, write=False)
+            matches = match_units_for_stack(reg, [], extra_keywords=friction_tokens, limit=2)
+            for unit in matches:
+                if not (self.config.root / ".agents" / f"unit-{unit.domain}.yaml").is_file():
+                    nudges.append(
+                        NudgeProposal(
+                            id=f"session-unit-{unit.domain}",
+                            slug=self._slug(f"sync-unit-{unit.domain}"),
+                            mode="session",
+                            target="skill_update",
+                            title=f"Sync Cold Library unit `{unit.domain}`",
+                            rationale=(
+                                f"Friction matches unit `{unit.domain}` (~{unit.tier1_tokens}t "
+                                "Tier-1) not yet synced to this workspace."
+                            ),
+                            proposed_change=(
+                                f"Run `agent-forge unit sync {unit.domain} --target .`"
+                            ),
+                        )
+                    )
 
         if not nudges and dry_run:
             nudges.append(
@@ -173,6 +224,7 @@ class RetroEngine:
         transcript_path: Path | None,
         metrics_path: Path,
         dry_run: bool,
+        max_transcripts: int = 5,
     ) -> list[dict[str, object]]:
         events: list[dict[str, object]] = []
         if metrics_path.exists():
@@ -183,8 +235,10 @@ class RetroEngine:
                     except json.JSONDecodeError:
                         continue
 
-        target_tx = transcript_path
-        if target_tx is None and not dry_run:
+        target_txs: list[Path] = []
+        if transcript_path is not None:
+            target_txs = [transcript_path]
+        elif not dry_run:
             brain_root = Path.home() / ".gemini" / "antigravity" / "brain"
             if brain_root.exists():
                 found = sorted(
@@ -192,16 +246,25 @@ class RetroEngine:
                     key=lambda p: p.stat().st_mtime,
                     reverse=True,
                 )
-                target_tx = found[0] if found else None
+                target_txs = found[:max_transcripts]
 
-        if target_tx and target_tx.exists():
-            for ln in target_tx.read_text(encoding="utf-8", errors="replace").splitlines():
-                if ln.strip():
-                    try:
-                        events.append(json.loads(ln))
-                    except json.JSONDecodeError:
-                        continue
-        elif dry_run and not events:
+        for tx in target_txs:
+            if tx.exists():
+                for ln in tx.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if ln.strip():
+                        try:
+                            events.append(json.loads(ln))
+                        except json.JSONDecodeError:
+                            continue
+
+        lessons_path = self.config.root / "tasks" / "lessons.md"
+        if lessons_path.is_file() and not dry_run:
+            for ln in lessons_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                clean = ln.strip()
+                if clean.startswith(("-", "*")) and len(clean) > 10:
+                    events.append({"type": "USER_INPUT", "content": clean.lstrip("-* ")})
+
+        if not events and dry_run:
             events.extend(
                 [
                     {
@@ -267,20 +330,27 @@ class RetroEngine:
             if (self.config.root / "AGENTS.md").exists()
             else ""
         )
-        src_forge = self.config.root / "src" / "forge"
-        if src_forge.exists():
-            for pkg in sorted(src_forge.iterdir()):
-                if pkg.is_dir() and not pkg.name.startswith("__"):
-                    if f"{pkg.name}/" not in agents_text:
+        candidate_roots = [
+            self.config.root / "src" / "forge",
+            self.config.root / "src",
+            self.config.root / "gui" / "src",
+            self.config.root / "app",
+        ]
+        scan_root = next((r for r in candidate_roots if r.is_dir()), None)
+        if scan_root is not None:
+            rel_base = scan_root.relative_to(self.config.root).as_posix()
+            for pkg in sorted(scan_root.iterdir()):
+                if pkg.is_dir() and not pkg.name.startswith(("__", ".")):
+                    if f"{pkg.name}/" not in agents_text and pkg.name not in agents_text:
                         nudges.append(
                             NudgeProposal(
                                 id=f"audit-doc-{pkg.name}",
                                 slug=f"document-{pkg.name}",
                                 mode="audit",
                                 target="agents_md",
-                                title=f"Document `src/forge/{pkg.name}/` in AGENTS.md",
+                                title=f"Document `{rel_base}/{pkg.name}/` in AGENTS.md",
                                 rationale=(
-                                    f"Package `src/forge/{pkg.name}/` is absent from AGENTS.md."
+                                    f"Module `{rel_base}/{pkg.name}/` is absent from AGENTS.md."
                                 ),
                                 proposed_change=(
                                     f"Add concise routing pointer for `{pkg.name}/` in AGENTS.md."
@@ -295,7 +365,7 @@ class RetroEngine:
                     mode="audit",
                     target="delete_stale_rule",
                     title="No AGENTS.md / src drift detected",
-                    rationale="All src/forge packages are referenced in AGENTS.md.",
+                    rationale="All discovered modules are referenced in AGENTS.md.",
                     proposed_change="No stale routing rules require removal.",
                 )
             )

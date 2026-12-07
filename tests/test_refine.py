@@ -119,3 +119,27 @@ def test_cli_retro_and_prune_dry_run() -> None:
         check=True,
     )
     assert "Stage 4 Usage & Token Audit" in prune_proc.stdout
+
+
+def test_retro_session_retry_storm_and_generic_audit(tmp_path: Path) -> None:
+    cfg = ForgeConfig(root=tmp_path)
+    tx = tmp_path / "transcript.jsonl"
+    tx.write_text(
+        "\n".join(
+            [
+                json.dumps({"tool": "run_command", "error": "stale desktop binary"})
+                for _ in range(3)
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "gui" / "src" / "menus").mkdir(parents=True)
+    (tmp_path / "AGENTS.md").write_text("# App\n", encoding="utf-8")
+
+    engine = RetroEngine(cfg)
+    session_nudges = engine.run(mode="session", transcript_path=tx)
+    assert any("retry storm" in n.title.lower() for n in session_nudges)
+
+    audit_nudges = engine.run(mode="audit")
+    assert any("gui/src/menus/" in n.title for n in audit_nudges)

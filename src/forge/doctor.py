@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig
 from forge.paths import find_forge_checkout
+from forge.scale_check import ScaleCheckResult, run_scale_check
 from forge.sync.workspace import validate_hooks_schema
 
 REQUIRED_GLOBAL_TIMEOUT_MAX = 5
@@ -61,6 +62,7 @@ class DoctorReport(BaseModel):
     target_hooks_present: bool = False
     api_keys_configured: dict[str, bool] = Field(default_factory=dict)
     hooks_check: HookCheckResult | None = None
+    scale_check: ScaleCheckResult | None = None
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -357,6 +359,8 @@ def run_doctor(
     config: ForgeConfig,
     target_dir: Path | None = None,
     check_hooks: bool = False,
+    check_scale: bool = False,
+    gemini_config_dir: Path | None = None,
 ) -> DoctorReport:
     """Run environment, path, API-key presence, and optional hooks validation checks."""
     uv_path = shutil.which("uv")
@@ -435,6 +439,19 @@ def run_doctor(
         errors.extend(hooks_check.errors)
         warnings.extend(hooks_check.warnings)
 
+    scale_check: ScaleCheckResult | None = None
+    if check_scale:
+        scale_check = run_scale_check(
+            config,
+            target_dir=effective_target,
+            gemini_config_dir=gemini_config_dir,
+        )
+        for m in scale_check.metrics:
+            if m.status == "error":
+                errors.append(f"scale:{m.name} ({m.value})")
+            elif m.status == "warning":
+                warnings.append(f"scale:{m.name} ({m.value})")
+
     status = "error" if errors else ("warning" if warnings else "ok")
     return DoctorReport(
         status=status,
@@ -454,6 +471,7 @@ def run_doctor(
         target_hooks_present=target_hooks_present,
         api_keys_configured=api_keys_configured,
         hooks_check=hooks_check,
+        scale_check=scale_check,
         errors=errors,
         warnings=warnings,
     )

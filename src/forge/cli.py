@@ -12,6 +12,8 @@ from rich.table import Table
 
 from forge.archivist import cmd_archive_audit
 from forge.benchmark import AblationArena, CostOracle
+from forge.benchmark.models import EvalSuite
+from forge.benchmark.trigger_eval import sample_distractor_dirs
 from forge.config import ForgeConfig
 from forge.discovery import DiscoveryCollector
 from forge.doctor import run_doctor
@@ -20,9 +22,17 @@ from forge.init_wizard import OPTIONAL_API_KEY_NAMES, run_init, summarize_init_j
 from forge.paths import find_forge_checkout, resolve_target_workspace
 from forge.plugin_pkg import build_plugin, validate_plugin
 from forge.qa import QAExplorer, audit_qa_video
-from forge.refine import RetroEngine, audit_and_prune_skills, propose_skill_pruning
+from forge.refine import (
+    AutoPatchResult,
+    RetroEngine,
+    audit_and_prune_skills,
+    generate_regression_stubs,
+    optimize_skill_metadata,
+    propose_skill_pruning,
+)
 from forge.research import ResearchRouter
 from forge.sanitize import assert_corpus_sanitized, sanitize_path
+from forge.scale_check import discover_recent_transcripts
 from forge.setup import SetupOrchestrator
 from forge.sourcer import cmd_source
 from forge.sync import CloudExporter, LockfileManager, WorkspaceSyncer
@@ -135,6 +145,12 @@ def cmd_gate(
     no_fix: Annotated[
         bool, typer.Option("--no-fix", help="Do not delete clutter or write ported patch.")
     ] = False,
+    redteam: Annotated[
+        bool, typer.Option("--redteam", help="Run 12-vector adversarial red-team probes.")
+    ] = False,
+    live_probe: Annotated[
+        bool, typer.Option("--live-probe", help="Opt-in live Flash red-team probe.")
+    ] = False,
     strict: Annotated[
         bool, typer.Option("--strict", help="Exit with code 1 if any skill fails gate.")
     ] = False,
@@ -145,9 +161,15 @@ def cmd_gate(
 
     reports: list[GateReport]
     if all_candidates or target is None:
-        reports = pipeline.evaluate_all(apply_fixes=not no_fix)
+        reports = pipeline.evaluate_all(
+            apply_fixes=not no_fix, redteam=redteam, live_probe=live_probe
+        )
     else:
-        reports = [pipeline.evaluate_skill(target, apply_fixes=not no_fix)]
+        reports = [
+            pipeline.evaluate_skill(
+                target, apply_fixes=not no_fix, redteam=redteam, live_probe=live_probe
+            )
+        ]
 
     table = Table(title="Stage 2 Gate Results")
     table.add_column("Skill")
@@ -187,6 +209,14 @@ def cmd_bench(
         list[str] | None,
         typer.Option("--compare-model", help="Optional extra model(s) for arbitrage matrix."),
     ] = None,
+    distractors: Annotated[
+        int,
+        typer.Option("--distractors", help="Competing distractor skills in Trigger-Eval."),
+    ] = 0,
+    include_held_out: Annotated[
+        bool,
+        typer.Option("--include-held-out", help="Run evals/held-out/<suite> verification."),
+    ] = False,
     dry_run: Annotated[
         bool,
         typer.Option("--dry-run", help="Simulate execution and Flash-Judge without API costs."),
@@ -202,6 +232,8 @@ def cmd_bench(
         trials=trials,
         compare_models=compare_model or [],
         dry_run=dry_run,
+        distractors=distractors,
+        include_held_out=include_held_out,
     )
 
     table = Table(title=f"Stage 3 Benchmark Arena ({report.suite_id})")
@@ -228,6 +260,14 @@ def cmd_bench(
             f"{m.value_score:.3f}",
         )
     console.print(table)
+    for tm in report.trigger_metrics:
+        if tm.distractor_count > 0:
+            console.print(
+                f"[dim]Trigger ({tm.skill_name}, distractors={tm.distractor_count}): "
+                f"F1={tm.f1:.3f} Top-1={tm.top1_selection_rate:.1%} "
+                f"Top-3={tm.top3_selection_rate:.1%} "
+                f"competitors={tm.false_trigger_competitors or ['none']}[/dim]"
+            )
     if report.judge:
         console.print(
             f"[dim]Flash-Judge ({report.judge.judge_model}): winner={report.judge.winner} "
@@ -237,16 +277,48 @@ def cmd_bench(
 
 @app.command("refine")
 def cmd_refine(
-    skill_dir: Annotated[Path, typer.Argument(help="Skill folder to prune.")],
+    skill_dir: Annotated[Path, typer.Argument(help="Skill folder to prune or optimize.")],
     benchmark_json: Annotated[
         Path | None, typer.Option("--benchmark", help="Optional BENCHMARK.json path.")
     ] = None,
+    optimize_metadata: Annotated[
+        bool, typer.Option("--optimize-metadata", help="Run Skill++ Tier-1 metadata optimizer.")
+    ] = False,
+    suite: Annotated[
+        str, typer.Option("--suite", help="Suite ID under evals/suites/ for --optimize-metadata.")
+    ] = "",
+    distractors: Annotated[
+        int, typer.Option("--distractors", help="Distractor skill count for --optimize-metadata.")
+    ] = 10,
     dry_run: Annotated[
         bool,
-        typer.Option("--dry-run", help="Preview pruning diff without writing SKILL.pruned.md."),
+        typer.Option("--dry-run", help="Preview diff without writing candidate files."),
     ] = False,
 ) -> None:
-    """Propose dead-section token pruning and script extraction for a skill."""
+    """Propose dead-section token pruning, script extraction, or Skill++ metadata optimization."""
+    if optimize_metadata:
+        if not suite.strip():
+            raise typer.BadParameter("--suite is required when using --optimize-metadata")
+        cfg = ForgeConfig.load()
+        loaded_suite = EvalSuite.load(cfg.evals_suites_dir / suite.strip())
+        dist_dirs = sample_distractor_dirs(
+            cfg, exclude_names={skill_dir.resolve().name}, limit=distractors
+        )
+        m_prop = optimize_skill_metadata(
+            skill_dir.resolve(),
+            loaded_suite,
+            distractor_dirs=dist_dirs,
+            write_candidate=not dry_run,
+        )
+        console.print(
+            f"Skill++ Metadata: F1 {m_prop.f1_before:.3f} -> {m_prop.f1_after:.3f} | "
+            f"Top-1 {m_prop.top1_before:.1%} -> {m_prop.top1_after:.1%} | "
+            f"improved={m_prop.improved}"
+        )
+        if m_prop.diff_preview:
+            console.print(m_prop.diff_preview)
+        return
+
     proposal = propose_skill_pruning(
         skill_dir.resolve(),
         benchmark_json_path=benchmark_json.resolve() if benchmark_json else None,
@@ -312,12 +384,29 @@ def cmd_retro(
     transcript: Annotated[
         Path | None, typer.Option("--transcript", help="Optional transcript.jsonl path.")
     ] = None,
+    emit_regression: Annotated[
+        bool,
+        typer.Option("--emit-regression", help="Emit deterministic regression test stubs."),
+    ] = False,
+    regression_dir: Annotated[
+        Path | None,
+        typer.Option("--regression-dir", help="Target directory for regression stubs."),
+    ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Use mock telemetry if no live transcript exists.")
     ] = False,
 ) -> None:
     """Extract incremental nudges or record a team playbook into library/playbooks/INDEX.md."""
     cfg = ForgeConfig.load()
+    if emit_regression:
+        stubs = generate_regression_stubs(
+            cfg,
+            transcript_path=transcript.resolve() if transcript else None,
+            out_dir=regression_dir.resolve() if regression_dir else None,
+            dry_run=dry_run,
+        )
+        console.print(f"Generated {len(stubs)} regression stub(s): {[str(p) for p in stubs]}")
+        return
     if team or mode.strip().lower() == "team":
         rec = RetroEngine(cfg).record_team(
             domain=unit,
@@ -354,11 +443,30 @@ def cmd_retro(
 @nudge_app.command("apply")
 def cmd_nudge_apply(
     nudge_id: Annotated[str, typer.Argument(help="Nudge ID or filename stem from backlog.")],
+    auto_patch: Annotated[
+        bool, typer.Option("--auto-patch", help="Run gated Amend -> Gate -> Held-Out loop.")
+    ] = False,
+    suite: Annotated[
+        str, typer.Option("--suite", help="Optional held-out suite name for --auto-patch.")
+    ] = "",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Preview patch without modifying files.")
+    ] = False,
 ) -> None:
-    """Mark a backlog nudge as applied."""
+    """Mark a backlog nudge as applied or execute gated auto-patch."""
     cfg = ForgeConfig.load()
-    updated = RetroEngine(cfg).apply_nudge(nudge_id)
-    console.print(f"Applied nudge: {updated}")
+    res = RetroEngine(cfg).apply_nudge(
+        nudge_id, auto_patch=auto_patch, suite_name=suite, dry_run=dry_run
+    )
+    if isinstance(res, AutoPatchResult):
+        console.print(
+            f"Auto-Patch [{res.status}] target={res.target_path} "
+            f"gate={res.gate_status} held_out={res.held_out_passed} :: {res.detail}"
+        )
+        if res.status in {"rolled_back", "blocked_protected_target"}:
+            raise typer.Exit(code=1)
+        return
+    console.print(f"Applied nudge: {res}")
 
 
 @app.command("prune")
@@ -376,11 +484,15 @@ def cmd_prune(
 ) -> None:
     """Audit skill activations & bloat and optionally archive deprecated library skills."""
     cfg = ForgeConfig.load()
+    transcripts = discover_recent_transcripts(limit=10)
+    extra_metrics = [cfg.home_dir / "state" / "global_metrics.jsonl"]
     report = audit_and_prune_skills(
         cfg,
         days=days,
         apply_archive=apply_archive,
         dry_run=dry_run,
+        transcript_paths=transcripts,
+        extra_metrics_paths=extra_metrics,
     )
     table = Table(title=f"Stage 4 Usage & Token Audit ({days}d)")
     table.add_column("Skill")
@@ -406,7 +518,10 @@ def cmd_qa(
     url: Annotated[str, typer.Option("--url", help="Target localhost/staging/file:// URL.")],
     charter: Annotated[
         str,
-        typer.Option("--charter", help="all|impatient-user|adversarial-empty|mobile-layout"),
+        typer.Option(
+            "--charter",
+            help="all|impatient-user|adversarial-empty|mobile-layout|ui-clarity",
+        ),
     ] = "all",
     out_dir: Annotated[
         Path | None, typer.Option("--out-dir", help="Artifact output directory.")
@@ -417,6 +532,24 @@ def cmd_qa(
     allowed_domain: Annotated[
         list[str] | None, typer.Option("--allow-domain", help="Extra allowed hostnames.")
     ] = None,
+    target_dir: Annotated[
+        Path | None,
+        typer.Option("--target-dir", help="Optional repo/GUI dir for target freshness check."),
+    ] = None,
+    check_target: Annotated[
+        bool,
+        typer.Option(
+            "--check-target/--no-check-target",
+            help="Check dist/ and src-tauri binary mtime freshness.",
+        ),
+    ] = True,
+    with_impeccable: Annotated[
+        bool,
+        typer.Option(
+            "--with-impeccable/--no-with-impeccable",
+            help="Also invoke local impeccable detect if installed.",
+        ),
+    ] = False,
     video_audit: Annotated[
         bool, typer.Option("--video-audit/--no-video-audit", help="Run 1-FPS video audit.")
     ] = True,
@@ -434,6 +567,9 @@ def cmd_qa(
         out_dir=out_dir.resolve() if out_dir else None,
         storage_state=storage_state.resolve() if storage_state else None,
         allowed_domains=domains,
+        target_dir=target_dir.resolve() if target_dir else None,
+        check_target=check_target,
+        with_impeccable=with_impeccable,
         dry_run=dry_run,
     )
 
@@ -446,7 +582,8 @@ def cmd_qa(
         table.add_row(f.bug_id, f.category, f.fix_classification, f.message[:80])
     console.print(table)
     console.print(
-        f"[dim]clip={report.video_clip_path or 'none'} "
+        f"[dim]states={report.states_crawled} stale={len(report.stale_targets)} "
+        f"clip={report.video_clip_path or 'none'} "
         f"spec={report.reproduction_spec_path or 'none'}[/dim]"
     )
 
@@ -466,10 +603,23 @@ def cmd_lock(
     verify: Annotated[
         bool, typer.Option("--verify", help="Verify skills match skills-lock.json.")
     ] = False,
+    rollback: Annotated[
+        str, typer.Option("--rollback", help="Roll back a skill to its last healthy snapshot.")
+    ] = "",
+    to_version: Annotated[
+        str, typer.Option("--to-version", help="Optional target version for --rollback.")
+    ] = "",
 ) -> None:
-    """Manage or verify SHA-256 & SemVer integrity in skills-lock.json."""
+    """Manage, verify, or roll back SHA-256 & SemVer integrity in skills-lock.json."""
     cfg = ForgeConfig.load()
     mgr = LockfileManager(cfg)
+    if rollback.strip():
+        restored = mgr.rollback(rollback.strip(), to_version=to_version.strip())
+        console.print(
+            f"[green]Rolled back[/green] {restored.name} -> v{restored.version} "
+            f"sha256={restored.sha256[:12]}"
+        )
+        return
     if not update and not verify:
         verify = True
     if update:
@@ -730,6 +880,10 @@ def cmd_unit_sync(
     target: Annotated[
         Path | None, typer.Option("--target", help="Target workspace directory.")
     ] = None,
+    export_targets: Annotated[
+        str,
+        typer.Option("--export-targets", help="Comma-separated targets (.agents,.claude,.cursor)."),
+    ] = ".agents",
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Preview files without writing.")
     ] = False,
@@ -740,18 +894,38 @@ def cmd_unit_sync(
     """Gate-verify a specialist unit and deploy it into a target repository."""
     cfg = ForgeConfig.load()
     resolved_target = resolve_target_workspace(target)
+    targets = [t.strip() for t in export_targets.split(",") if t.strip()]
     rep = UnitManager(cfg).sync_unit(
         domain,
         resolved_target,
         include_profile=not no_profile,
+        export_targets=targets,
         dry_run=dry_run,
     )
     console.print(
         f"Unit sync domain={rep.domain} skills={rep.unit_skills} "
+        f"targets={rep.export_targets} overlays={rep.overlays_applied} "
         f"files={len(rep.planned_files)} dry_run={rep.dry_run} gate_passed={rep.gate_passed}"
     )
     if rep.playbook_summary:
         console.print(f"[dim]playbook: {rep.playbook_summary}[/dim]")
+
+
+@unit_app.command("update")
+def cmd_unit_update(
+    domain: Annotated[str, typer.Argument(help="Installed unit slug to update from upstream.")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Validate update without overwriting.")
+    ] = False,
+) -> None:
+    """Update an installed unit from `units-lock.json` while preserving `overlays/`."""
+    cfg = ForgeConfig.load()
+    rep = UnitManager(cfg).update_unit(domain, dry_run=dry_run)
+    for rec in rep.installed:
+        console.print(
+            f"[green]Updated unit[/green] {rec.domain} sha256={rec.sha256[:12]} "
+            f"overlay_sha={rec.overlay_sha256[:12] or 'none'} dry_run={rep.dry_run}"
+        )
 
 
 @app.command("tailor")
@@ -830,14 +1004,18 @@ def cmd_doctor(
     hooks: Annotated[
         bool, typer.Option("--hooks", help="Validate global & opt-in hooks schema and parity.")
     ] = False,
+    scale: Annotated[
+        bool,
+        typer.Option("--scale", help="Run 0-USD scalability, Tier-1 budget, and telemetry audit."),
+    ] = False,
     json_output: Annotated[
         bool, typer.Option("--json", help="Emit structured JSON report.")
     ] = False,
 ) -> None:
-    """Diagnose tools, AGENT_FORGE_HOME, API keys, and Antigravity hook parity."""
+    """Diagnose tools, AGENT_FORGE_HOME, API keys, hooks parity, and scalability health."""
     cfg = ForgeConfig.load()
     resolved_target = resolve_target_workspace(target) if target is not None else None
-    report = run_doctor(cfg, target_dir=resolved_target, check_hooks=hooks)
+    report = run_doctor(cfg, target_dir=resolved_target, check_hooks=hooks, check_scale=scale)
     if json_output:
         typer.echo(json.dumps(report.model_dump(), indent=2))
     else:
@@ -872,6 +1050,30 @@ def cmd_doctor(
                 ),
             )
         console.print(table)
+        if report.scale_check is not None:
+            sc = report.scale_check
+            stbl = Table(
+                title=f"Scalability Health Check (score={sc.score}/100, status={sc.status})"
+            )
+            stbl.add_column("Dimension")
+            stbl.add_column("Value")
+            stbl.add_column("Warn / Error")
+            stbl.add_column("Status")
+            stbl.add_column("Detail")
+            for m in sc.metrics:
+                stbl.add_row(
+                    m.name,
+                    m.value,
+                    f"{m.threshold_warn} | {m.threshold_error}",
+                    m.status,
+                    m.detail,
+                )
+            console.print(stbl)
+            for rem in sc.remediations:
+                console.print(
+                    f"[yellow][{rem.priority}][/yellow] {rem.action} "
+                    f"(~{rem.estimated_tokens_saved}t saved) -> `{rem.command}`"
+                )
     if report.status == "error":
         raise typer.Exit(code=1)
 

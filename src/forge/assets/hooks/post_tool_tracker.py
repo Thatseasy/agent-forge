@@ -35,6 +35,31 @@ RAW_PII_FILE_RE = re.compile(
 SAFE_EXAMPLE_RE = re.compile(r"(?i)(\.env\.example|skill-rules\.json|tests[\\/]|sanitized[\\/])")
 
 
+SKILL_RESOURCE_RE = re.compile(
+    r"skills/([a-z0-9_.-]+)/(SKILL\.md|(?:references|scripts|assets)/[^\s\"']+)",
+    re.I,
+)
+
+
+def _extract_skill_resource(text: str) -> tuple[str, str, str]:
+    cleaned = text.strip().replace("\\", "/")
+    m = SKILL_RESOURCE_RE.search(cleaned)
+    if not m:
+        return "", "", ""
+    skill_name = m.group(1).lower()
+    rel = m.group(2)
+    low = rel.lower()
+    if low == "skill.md":
+        kind = "skill_md"
+    elif low.startswith("references/"):
+        kind = "reference"
+    elif low.startswith("scripts/"):
+        kind = "script"
+    else:
+        kind = "asset"
+    return skill_name, kind, rel
+
+
 def _is_sensitive_target(target: str) -> bool:
     if not target or SAFE_EXAMPLE_RE.search(target):
         return False
@@ -62,6 +87,25 @@ def main() -> None:
     changed = False
     skill_loaded = ""
 
+    # Lightweight Freehand budget & retry-streak meter
+    session["tool_calls"] = int(session.get("tool_calls") or 0) + 1
+    streaks = session.get("retry_streaks")
+    if not isinstance(streaks, dict):
+        streaks = {}
+        session["retry_streaks"] = streaks
+    streak_key = f"{tool_name}:{(norm_target or target)[:64]}"
+    if error:
+        session["error_count"] = int(session.get("error_count") or 0) + 1
+        cur_streak = int(streaks.get(streak_key) or 0) + 1
+        streaks[streak_key] = cur_streak
+        if cur_streak > int(session.get("max_retry_streak") or 0):
+            session["max_retry_streak"] = cur_streak
+    elif streak_key in streaks:
+        streaks.pop(streak_key, None)
+    changed = True
+
+    res_skill, res_kind, res_rel = _extract_skill_resource(norm_target or target)
+
     # Track sensitive and raw PII reads
     if tool_name in (READ_TOOLS | SHELL_TOOLS) and _is_sensitive_target(target):
         if not session.get("sensitive_read"):
@@ -74,7 +118,11 @@ def main() -> None:
 
     # Track exploratory QA completion signals
     if (
-        (tool_name in SHELL_TOOLS and re.search(r"(?i)\bforge(\.py)?\s+qa\b", target))
+        (
+            tool_name in SHELL_TOOLS
+            and re.search(r"(?i)(?:agent-)?forge(?:\.py)?\s+qa\b", target)
+        )
+        or ("forge_eval" in tool_name and '"qa"' in target.lower())
         or (
             tool_name in (WRITE_TOOLS | READ_TOOLS)
             and any(k in norm_target for k in ("qa_walkthrough", "qa_report", "qa-artifacts/"))
@@ -84,13 +132,23 @@ def main() -> None:
             session["walkthrough_completed"] = True
             changed = True
 
+    # Track frontend / desktop builds
+    if (
+        tool_name in SHELL_TOOLS
+        and re.search(r"(?i)\b(?:tauri\s+build|vite\s+build|npm\s+run\s+build)\b", target)
+        and not error
+    ):
+        if not session.get("ui_build_ran"):
+            session["ui_build_ran"] = True
+            changed = True
+
     # Track test runs
     if tool_name in SHELL_TOOLS and "pytest" in target.lower() and not error:
         if not session.get("tests_ran"):
             session["tests_ran"] = True
             changed = True
 
-    # Clear mandatory_pending when SKILL.md is read
+    # Clear mandatory_pending and record any SKILL.md activation
     if tool_name in READ_TOOLS and norm_target:
         pending = [str(p) for p in session.get("mandatory_pending", [])]
         remaining: list[str] = []
@@ -111,6 +169,13 @@ def main() -> None:
                 remaining.append(p)
         if skill_loaded:
             session["mandatory_pending"] = remaining
+        elif Path(norm_target).name.lower() == "skill.md":
+            skill_loaded = norm_target
+            loaded = list(session.get("loaded_skills", []))
+            if skill_loaded not in loaded:
+                loaded.append(skill_loaded)
+                session["loaded_skills"] = loaded
+                changed = True
 
     if changed:
         save_all_state(root, all_state)
@@ -122,6 +187,9 @@ def main() -> None:
             "tool": tool_name,
             "target": norm_target or target,
             "skill_loaded": skill_loaded or None,
+            "skill_name": res_skill or None,
+            "resource_kind": res_kind or None,
+            "resource_rel": res_rel or None,
             "error": error or None,
         },
     )

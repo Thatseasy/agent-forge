@@ -30,6 +30,7 @@ class PruneProposal(BaseModel):
     tokens_after: int
     dead_sections: list[str] = Field(default_factory=list)
     script_extraction_candidates: list[str] = Field(default_factory=list)
+    unused_bundled_resources: list[str] = Field(default_factory=list)
     pruned_path: str = ""
     diff_preview: str = ""
 
@@ -174,12 +175,23 @@ def propose_skill_pruning(
             lineterm="",
         )
     )
+    unused_bundled: list[str] = []
+    for sub in ("references", "scripts", "assets"):
+        sdir = skill_dir / sub
+        if sdir.is_dir():
+            for p in sorted(sdir.rglob("*")):
+                if p.is_file() and "__pycache__" not in p.parts:
+                    rel = p.relative_to(skill_dir).as_posix()
+                    if rel not in body and p.name not in body:
+                        unused_bundled.append(rel)
+
     return PruneProposal(
         skill_dir=str(skill_dir),
         tokens_before=estimate_tokens(original),
         tokens_after=estimate_tokens(pruned_full),
         dead_sections=dead_sections,
         script_extraction_candidates=script_candidates,
+        unused_bundled_resources=unused_bundled,
         pruned_path=str(pruned_path) if write_pruned else "",
         diff_preview="\n".join(diff_lines),
     )

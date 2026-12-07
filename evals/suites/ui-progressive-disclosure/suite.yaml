@@ -7,19 +7,19 @@ tasks:
     prompt: >-
       Redesign a cluttered desktop video compressor UI so secondary hardware, watcher, and cloud
       settings are tucked into a collapsible sidebar, drawers, and popovers instead of dumped on the main view.
-    verifier_cmd: "echo ok"
+    verifier_cmd: "python -c \"from pathlib import Path; html = Path('index.html').read_text(encoding='utf-8'); assert '<aside' in html and '<main' in html\""
     edge_case: false
   - id: task-2-action-menu-consolidation
     prompt: >-
       Replace scattered upload, crop, audio routing, and VMAF checkboxes with a clean '+' menu,
       profile selector, and contextual disclosure panel.
-    verifier_cmd: "echo ok"
+    verifier_cmd: "python -c \"from pathlib import Path; html = Path('index.html').read_text(encoding='utf-8'); assert '+' in html\""
     edge_case: true
   - id: task-3-react-compound-components
     prompt: >-
       Refactor boolean-prop-heavy settings panels into clean React TypeScript compound components
       with keyboard-accessible drawers and popovers.
-    verifier_cmd: "echo ok"
+    verifier_cmd: "python -c \"from pathlib import Path; assert Path('index.html').is_file()\""
     edge_case: true
 near_miss_prompts:
   - "Optimize FFmpeg HEVC_AMF encoding bitrate flags in Python."

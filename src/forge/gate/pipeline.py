@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from forge.config import ForgeConfig, write_json_utf8_lf
 from forge.gate.dedup import DedupResult, check_semantic_duplicates
 from forge.gate.normalizer import NormalizationResult, normalize_skill_dir
+from forge.gate.redteam import RedTeamResult, run_skill_redteam
 from forge.gate.security import SecurityScanResult, scan_skill_security
 from forge.gate.validator import SpecValidationResult, validate_skill_spec
 
@@ -29,6 +30,7 @@ class GateReport(BaseModel):
     spec: SpecValidationResult
     normalization: NormalizationResult
     dedup: DedupResult
+    redteam: RedTeamResult | None = None
     moved_to_archive: str = ""
 
 
@@ -44,6 +46,8 @@ class GatePipeline:
         apply_fixes: bool = True,
         move_rejected: bool = True,
         run_external: bool = True,
+        redteam: bool = False,
+        live_probe: bool = False,
     ) -> GateReport:
         """Evaluate one skill folder, write GATE_REPORT.json, and quarantine security failures."""
         resolved = skill_dir.resolve()
@@ -51,8 +55,13 @@ class GatePipeline:
         spec = validate_skill_spec(resolved, run_external=run_external)
         normalization = normalize_skill_dir(resolved, apply_fixes=apply_fixes)
         dedup = check_semantic_duplicates(resolved, self.config.library_skills_dir)
+        rt_res = (
+            run_skill_redteam(resolved, live_probe=live_probe, config=self.config)
+            if redteam
+            else None
+        )
 
-        if not security.safe:
+        if not security.safe or (rt_res is not None and not rt_res.safe):
             status: GateStatus = "failed_security"
         elif not spec.passed:
             status = "failed_spec"
@@ -69,6 +78,7 @@ class GatePipeline:
             spec=spec,
             normalization=normalization,
             dedup=dedup,
+            redteam=rt_res,
         )
 
         target_for_report = resolved
@@ -84,7 +94,12 @@ class GatePipeline:
         write_json_utf8_lf(target_for_report / "GATE_REPORT.json", report.model_dump())
         return report
 
-    def evaluate_all(self, apply_fixes: bool = True) -> list[GateReport]:
+    def evaluate_all(
+        self,
+        apply_fixes: bool = True,
+        redteam: bool = False,
+        live_probe: bool = False,
+    ) -> list[GateReport]:
         """Evaluate every candidate folder in `staging/inbox/`."""
         inbox = self.config.staging_inbox_dir
         if not inbox.exists():
@@ -92,5 +107,12 @@ class GatePipeline:
         reports: list[GateReport] = []
         for candidate in sorted(inbox.iterdir()):
             if candidate.is_dir():
-                reports.append(self.evaluate_skill(candidate, apply_fixes=apply_fixes))
+                reports.append(
+                    self.evaluate_skill(
+                        candidate,
+                        apply_fixes=apply_fixes,
+                        redteam=redteam,
+                        live_probe=live_probe,
+                    )
+                )
         return reports
