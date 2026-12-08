@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +26,7 @@ from forge.benchmark.scoring import (
 from forge.benchmark.skill_pack import resolve_skill_dirs, skill_pack_name
 from forge.benchmark.trigger_eval import evaluate_triggers, sample_distractor_dirs
 from forge.config import ForgeConfig, estimate_tokens, write_json_utf8_lf
+from forge.fs_safe import safe_rmtree
 
 
 class AblationArena:
@@ -139,7 +139,7 @@ class AblationArena:
                                     }
                                 )
                         finally:
-                            shutil.rmtree(regrade_dir, ignore_errors=True)
+                            safe_rmtree(regrade_dir, ignore_errors=True)
                         all_trials.append(tel)
                         if arm_key not in sample_patches and tel.passed:
                             sample_patches[arm_key] = tel.patch_text
@@ -160,7 +160,7 @@ class AblationArena:
                     dry_run=dry_run,
                     base_repo=base_repo,
                 )
-                shutil.rmtree(regrade_dir, ignore_errors=True)
+                safe_rmtree(regrade_dir, ignore_errors=True)
                 arbitrage_matrix.append(
                     {
                         "model": model_id,
@@ -170,7 +170,7 @@ class AblationArena:
                     }
                 )
         finally:
-            shutil.rmtree(base_parent, ignore_errors=True)
+            safe_rmtree(base_parent, ignore_errors=True)
 
         judge_res = None
         if "underdog" in sample_patches and "hype" in sample_patches:

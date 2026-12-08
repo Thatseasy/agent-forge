@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -12,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, estimate_tokens, write_json_utf8_lf
+from forge.fs_safe import assert_contained, safe_copytree, safe_replace_tree
 
 
 class SkillVersionOutcome(BaseModel):
@@ -105,8 +105,7 @@ def _create_skill_snapshot(
 ) -> Path:
     snap_dir = config.state_dir / "snapshots" / skill_name / f"{version}-{sha256[:8]}"
     if not snap_dir.exists():
-        snap_dir.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(sdir, snap_dir)
+        safe_copytree(sdir, snap_dir, allowed_dst_root=config.state_dir, reject_symlinks=True)
     return snap_dir
 
 
@@ -313,11 +312,14 @@ class LockfileManager:
                 f"No healthy snapshot available to roll back `{entry.name}`"
             )
 
-        dest_dir = self.config.root / entry.path
-        if dest_dir.exists():
-            shutil.rmtree(dest_dir)
-        dest_dir.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(Path(chosen.snapshot_dir), dest_dir)
+        dest_dir = assert_contained(self.config.root / entry.path, self.config.root)
+        snap_src = Path(chosen.snapshot_dir).resolve()
+        safe_replace_tree(
+            snap_src,
+            dest_dir,
+            allowed_dst_root=self.config.root,
+            reject_symlinks=True,
+        )
 
         restored_sha = compute_skill_sha256(dest_dir)
         if restored_sha != chosen.sha256:

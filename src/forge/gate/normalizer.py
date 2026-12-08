@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
-import shutil
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from forge.config import write_text_utf8_lf
+from forge.fs_safe import safe_rmtree
 
 CLUTTER_NAMES = frozenset(
     {
@@ -60,7 +60,7 @@ def normalize_skill_dir(skill_dir: Path, apply_fixes: bool = True) -> Normalizat
             removed.append(str(entry.relative_to(skill_dir)).replace("\\", "/"))
             if apply_fixes:
                 if entry.is_dir():
-                    shutil.rmtree(entry, ignore_errors=True)
+                    safe_rmtree(entry, allowed_root=skill_dir, ignore_errors=True)
                 else:
                     entry.unlink(missing_ok=True)
 

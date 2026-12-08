@@ -10,6 +10,7 @@ from typing import Any
 from dotenv import dotenv_values
 from pydantic import BaseModel, Field
 
+from forge.fs_safe import assert_contained, validate_single_segment
 from forge.paths import (
     resolve_agent_forge_home,
     resolve_package_assets_dir,
@@ -123,40 +124,47 @@ class ForgeConfig(BaseModel):
 
     def resolve_profile_path(self, profile_name: str) -> Path | None:
         """Resolve `<profile>.yaml` from active root first, then bundled package assets."""
+        safe_name = validate_single_segment(profile_name, label="profile")
         for base in (self.profiles_dir, self.assets_dir / "profiles"):
-            cand = base / f"{profile_name}.yaml"
+            cand = assert_contained(base / f"{safe_name}.yaml", base, allow_equal=False)
             if cand.is_file():
                 return cand
         return None
 
     def resolve_skill_dir(self, skill_name: str) -> Path | None:
         """Resolve skill folder from library, `.agents/skills`, installed units, or assets."""
-        candidates: list[Path] = [
-            self.library_skills_dir / skill_name,
-            self.agents_skills_dir / skill_name,
+        safe_name = validate_single_segment(skill_name, label="skill")
+        candidates: list[tuple[Path, Path]] = [
+            (self.library_skills_dir, self.library_skills_dir / safe_name),
+            (self.agents_skills_dir, self.agents_skills_dir / safe_name),
         ]
         if self.units_dir.is_dir():
             for unit_dir in sorted(self.units_dir.iterdir()):
                 if unit_dir.is_dir():
-                    candidates.append(unit_dir / "skills" / skill_name)
-        candidates.append(self.assets_dir / "skills" / skill_name)
-        for cand in candidates:
-            if cand.is_dir() and (cand / "SKILL.md").is_file():
-                return cand
+                    skills_root = unit_dir / "skills"
+                    candidates.append((skills_root, skills_root / safe_name))
+        assets_skills = self.assets_dir / "skills"
+        candidates.append((assets_skills, assets_skills / safe_name))
+        for base, cand in candidates:
+            resolved = assert_contained(cand, base, allow_equal=False)
+            if resolved.is_dir() and (resolved / "SKILL.md").is_file():
+                return resolved
         return None
 
     def resolve_nudge_file(self, filename: str) -> Path | None:
         """Resolve nudge config file from active root or bundled package assets."""
+        safe_name = validate_single_segment(filename, label="nudge file")
         for base in (self.nudges_dir, self.assets_dir / "nudges"):
-            cand = base / filename
+            cand = assert_contained(base / safe_name, base, allow_equal=False)
             if cand.is_file():
                 return cand
         return None
 
     def resolve_cli_file(self, filename: str) -> Path | None:
         """Resolve catalog/snapshot file from active root or bundled package assets."""
+        safe_name = validate_single_segment(filename, label="cli file")
         for base in (self.library_dir / "clis", self.assets_dir / "clis"):
-            cand = base / filename
+            cand = assert_contained(base / safe_name, base, allow_equal=False)
             if cand.is_file():
                 return cand
         return None

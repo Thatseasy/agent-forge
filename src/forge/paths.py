@@ -117,6 +117,7 @@ def ensure_agent_forge_home(home_dir: Path | None = None) -> Path:
         "runs",
         "logs",
         "library/skills",
+        "library/units",
         "library/profiles",
         "library/nudges/backlog",
         "library/clis",

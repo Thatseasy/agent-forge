@@ -14,7 +14,17 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_json_utf8_lf, write_text_utf8_lf
+from forge.fs_safe import (
+    PathSafetyError,
+    assert_contained,
+    assert_no_overlap,
+    reject_symlinks_in_tree,
+    safe_copytree,
+    safe_replace_tree,
+    validate_single_segment,
+)
 from forge.gate import GatePipeline
+from forge.paths import find_forge_checkout
 from forge.sanitize import assert_corpus_sanitized
 from forge.sync.workspace import SyncReport, WorkspaceSyncer
 from forge.units.models import UnitManifest
@@ -116,6 +126,9 @@ class UnitManager:
             return primary
         if (primary / "unit.yaml").is_file():
             return primary
+        home_lib = self.config.home_dir / "library" / "units" / slug
+        if (home_lib / "unit.yaml").is_file():
+            return home_lib
         alt_home = self.config.home_dir / "units" / slug
         if (alt_home / "unit.yaml").is_file():
             return alt_home
@@ -183,10 +196,24 @@ class UnitManager:
         """Gate-check unit skills, verify corpus hygiene, and sync into `target_dir`."""
         udir = self.unit_dir(domain)
         manifest = UnitManifest.load(udir)
+        if not DOMAIN_SLUG_RE.match(manifest.domain):
+            raise PathSafetyError(f"Invalid manifest domain slug: {manifest.domain!r}")
+        safe_profile = validate_single_segment(manifest.profile, label="profile")
 
-        corpus_dir = udir / manifest.corpus_dir
+        corpus_dir = assert_contained(udir / manifest.corpus_dir, udir, allow_equal=False)
         if corpus_dir.exists():
             assert_corpus_sanitized(corpus_dir, self.config)
+
+        resolved_target = target_dir.resolve()
+        is_root_checkout = (
+            resolved_target == self.config.root.resolve()
+            and find_forge_checkout(self.config.root) == self.config.root.resolve()
+        )
+        if resolved_target == self.config.home_dir.resolve() or is_root_checkout:
+            raise PathSafetyError(
+                f"Refusing unit sync into active forge checkout or AGENT_FORGE_HOME "
+                f"`{resolved_target}`."
+            )
 
         skills_root = udir / "skills"
         skill_dirs = sorted(
@@ -204,11 +231,10 @@ class UnitManager:
                     f"security={len(rep.security.findings)} spec={rep.spec.warnings}"
                 )
 
-        resolved_target = target_dir.resolve()
         profile_report: SyncReport | None = None
-        if include_profile and self.config.resolve_profile_path(manifest.profile) is not None:
+        if include_profile and self.config.resolve_profile_path(safe_profile) is not None:
             profile_report = WorkspaceSyncer(self.config).sync(
-                manifest.profile, resolved_target, dry_run=dry_run
+                safe_profile, resolved_target, dry_run=dry_run
             )
 
         targets = [t.strip().lower() for t in (export_targets or [".agents"]) if t.strip()]
@@ -221,6 +247,7 @@ class UnitManager:
         overlays_dir = udir / "overlays"
 
         for sdir in skill_dirs:
+            reject_symlinks_in_tree(sdir)
             synced_names.append(sdir.name)
             overlay_file = overlays_dir / f"{sdir.name}.overlay.md"
             overlay_text = (
@@ -232,6 +259,7 @@ class UnitManager:
                 overlays_applied.append(sdir.name)
 
             dest_skill_dir = resolved_target / ".agents" / "skills" / sdir.name
+            assert_no_overlap(sdir, dest_skill_dir)
             for src_file in sorted(sdir.rglob("*")):
                 if src_file.is_file() and src_file.name not in {
                     "BENCHMARK.json",
@@ -461,7 +489,7 @@ class UnitManager:
             if not DOMAIN_SLUG_RE.match(slug):
                 raise ValueError(f"Invalid unit domain slug: {slug!r}")
 
-            corpus_dir = udir / manifest.corpus_dir
+            corpus_dir = assert_contained(udir / manifest.corpus_dir, udir, allow_equal=False)
             if corpus_dir.is_dir():
                 assert_corpus_sanitized(corpus_dir, self.config)
 
@@ -485,6 +513,8 @@ class UnitManager:
 
             digest = _sha256_tree(udir)
             dest_dir = self.unit_dir(slug, writable=True)
+            assert_no_overlap(udir, dest_dir)
+            reject_symlinks_in_tree(udir)
             overlay_sha = ""
             if not dry_run:
                 preserved_overlays: Path | None = None
@@ -493,16 +523,21 @@ class UnitManager:
                 if existing_overlays.is_dir():
                     tmp_overlay_ctx = tempfile.TemporaryDirectory(prefix="forge-overlays-")
                     preserved_overlays = Path(tmp_overlay_ctx.name) / "overlays"
-                    shutil.copytree(existing_overlays, preserved_overlays)
-                if dest_dir.exists():
-                    shutil.rmtree(dest_dir)
-                dest_dir.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(udir, dest_dir)
+                    safe_copytree(existing_overlays, preserved_overlays, reject_symlinks=True)
+                safe_replace_tree(
+                    udir,
+                    dest_dir,
+                    allowed_dst_root=self.config.units_dir,
+                    reject_symlinks=True,
+                )
                 if preserved_overlays is not None and preserved_overlays.is_dir():
                     target_overlays = dest_dir / "overlays"
-                    if target_overlays.exists():
-                        shutil.rmtree(target_overlays)
-                    shutil.copytree(preserved_overlays, target_overlays)
+                    safe_replace_tree(
+                        preserved_overlays,
+                        target_overlays,
+                        allowed_dst_root=dest_dir,
+                        reject_symlinks=True,
+                    )
                     overlay_sha = _sha256_tree(target_overlays)
                 if tmp_overlay_ctx is not None:
                     tmp_overlay_ctx.cleanup()

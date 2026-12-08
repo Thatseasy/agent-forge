@@ -11,6 +11,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_text_utf8_lf
+from forge.fs_safe import assert_contained, validate_single_segment
 from forge.sync.lockfile import LockfileManager
 from forge.units.playbook import collect_playbook_files, parse_playbook_index
 
@@ -63,7 +64,10 @@ class CloudExporter:
                 f"| [[Skills/{entry.name}\\|{entry.name}]] | {entry.version} | "
                 f"{entry.status} | {entry.token_estimate} | {p3} | {vs} |"
             )
-            card_path = skills_cards_dir / f"{entry.name}.md"
+            safe_name = validate_single_segment(entry.name, label="skill name")
+            card_path = assert_contained(
+                skills_cards_dir / f"{safe_name}.md", skills_cards_dir, allow_equal=False
+            )
             card_text = (
                 f"# {entry.name}\n\n"
                 f"- **Path:** `{entry.path}`\n"
@@ -209,6 +213,10 @@ class CloudExporter:
 
     def prepare_github_push(self, dry_run: bool = True) -> CloudSyncResult:
         """Verify lockfile integrity and summarize or push Git changes."""
+        if not (self.config.root / ".git").exists():
+            raise RuntimeError(
+                f"GitHub push requires a git repository at `{self.config.root}`."
+            )
         verify = LockfileManager(self.config).verify()
         if not verify.valid:
             raise RuntimeError(

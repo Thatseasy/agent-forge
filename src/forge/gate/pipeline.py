@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_json_utf8_lf
+from forge.fs_safe import safe_rmtree
 from forge.gate.dedup import DedupResult, check_semantic_duplicates
 from forge.gate.normalizer import NormalizationResult, normalize_skill_dir
 from forge.gate.redteam import RedTeamResult, run_skill_redteam
@@ -85,7 +86,7 @@ class GatePipeline:
         if status == "failed_security" and move_rejected:
             rejected_dir = self.config.archive_dir / "rejected_security" / resolved.name
             if rejected_dir.exists():
-                shutil.rmtree(rejected_dir)
+                safe_rmtree(rejected_dir, allowed_root=self.config.archive_dir)
             rejected_dir.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(resolved), str(rejected_dir))
             report = report.model_copy(update={"moved_to_archive": str(rejected_dir)})

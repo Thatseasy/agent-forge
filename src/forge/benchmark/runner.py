@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import tempfile
 import time
@@ -18,6 +17,7 @@ from forge.benchmark.adapters import (
 from forge.benchmark.models import EvalSuite, EvalTask, TrialTelemetry
 from forge.benchmark.skill_pack import resolve_skill_dirs
 from forge.config import ForgeConfig, write_text_utf8_lf
+from forge.fs_safe import safe_copytree, safe_rmtree
 
 __all__ = ["IsolatedRunner", "RunnerAdapter", "agy_supports_output_format"]
 
@@ -43,7 +43,7 @@ class IsolatedRunner:
         fixture_src = suite_dir / suite.fixture_dir
         base_parent = Path(tempfile.gettempdir()) / f"forge-base-{uuid.uuid4().hex[:8]}"
         base_repo = base_parent / "base-repo"
-        shutil.copytree(fixture_src, base_repo)
+        safe_copytree(fixture_src, base_repo, reject_symlinks=False)
         self._init_git_snapshot(base_repo)
         return base_parent, base_repo
 
@@ -67,7 +67,7 @@ class IsolatedRunner:
 
         if base_repo is None:
             active_base = temp_root / "base-repo"
-            shutil.copytree(fixture_src, active_base)
+            safe_copytree(fixture_src, active_base, reject_symlinks=False)
             self._init_git_snapshot(active_base)
         else:
             active_base = base_repo
@@ -84,7 +84,7 @@ class IsolatedRunner:
             if skill_dir is not None:
                 for mod_dir in resolve_skill_dirs(skill_dir):
                     dest_skill = worktree_dir / ".agents" / "skills" / mod_dir.name
-                    shutil.copytree(mod_dir, dest_skill)
+                    safe_copytree(mod_dir, dest_skill, reject_symlinks=False)
 
             active_adapter = (
                 DryRunRunnerAdapter()
@@ -135,7 +135,7 @@ class IsolatedRunner:
                 cwd=active_base,
                 capture_output=True,
             )
-            shutil.rmtree(temp_root, ignore_errors=True)
+            safe_rmtree(temp_root, ignore_errors=True)
 
         regrade_dir = self._prepare_regrade_dir(
             run_id=run_id,
@@ -185,8 +185,8 @@ class IsolatedRunner:
         """Apply `agent.patch` onto a fresh temp dir and mount held-out tests only here."""
         regrade_dir = Path(tempfile.gettempdir()) / f"forge-regrade-{run_id}"
         if regrade_dir.exists():
-            shutil.rmtree(regrade_dir, ignore_errors=True)
-        shutil.copytree(fixture_src, regrade_dir)
+            safe_rmtree(regrade_dir, ignore_errors=True)
+        safe_copytree(fixture_src, regrade_dir, reject_symlinks=False)
 
         if patch_text.strip():
             patch_file = regrade_dir / "agent.patch"
@@ -199,5 +199,5 @@ class IsolatedRunner:
             patch_file.unlink(missing_ok=True)
 
         if held_out_dir.exists():
-            shutil.copytree(held_out_dir, regrade_dir, dirs_exist_ok=True)
+            safe_copytree(held_out_dir, regrade_dir, reject_symlinks=False, dirs_exist_ok=True)
         return regrade_dir

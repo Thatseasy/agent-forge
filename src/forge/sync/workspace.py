@@ -12,6 +12,13 @@ import yaml
 from pydantic import BaseModel, Field
 
 from forge.config import ForgeConfig, write_json_utf8_lf, write_text_utf8_lf
+from forge.fs_safe import (
+    PathSafetyError,
+    assert_contained,
+    reject_symlinks_in_tree,
+    validate_single_segment,
+)
+from forge.paths import find_forge_checkout
 
 
 class WorkspaceProfile(BaseModel):
@@ -110,14 +117,26 @@ class WorkspaceSyncer:
         """Sync curated skills, hooks, and skill-rules.json into `target_dir`."""
         profile = self.load_profile(profile_name)
         resolved_target = target_dir.resolve()
+        is_root_checkout = (
+            resolved_target == self.config.root.resolve()
+            and find_forge_checkout(self.config.root) == self.config.root.resolve()
+        )
+        if resolved_target == self.config.home_dir.resolve() or is_root_checkout:
+            raise PathSafetyError(
+                f"Refusing workspace sync into active forge checkout or AGENT_FORGE_HOME "
+                f"`{resolved_target}`."
+            )
         planned: list[str] = []
         diffs: list[str] = []
 
         # Collect skill files
         skill_ops: list[tuple[Path, Path]] = []
+        skills_base = resolved_target / ".agents" / "skills"
         for sname in profile.skills:
-            src_dir = self._resolve_skill_source(sname)
-            dest_dir = resolved_target / ".agents" / "skills" / sname
+            safe_sname = validate_single_segment(sname, label="skill")
+            src_dir = self._resolve_skill_source(safe_sname)
+            reject_symlinks_in_tree(src_dir)
+            dest_dir = assert_contained(skills_base / safe_sname, skills_base, allow_equal=False)
             for f in sorted(src_dir.rglob("*")):
                 if f.is_file() and f.name not in {"BENCHMARK.json", "GATE_REPORT.json"}:
                     rel = f.relative_to(src_dir)
@@ -162,6 +181,10 @@ class WorkspaceSyncer:
         if not dry_run:
             resolved_target.mkdir(parents=True, exist_ok=True)
             for src_f, dst_f in [*skill_ops, *hook_ops]:
+                if src_f.resolve() == dst_f.resolve():
+                    raise PathSafetyError(
+                        f"Refusing self-copy from `{src_f}` to `{dst_f}`."
+                    )
                 dst_f.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src_f, dst_f)
             if profile.include_hooks and hooks_json_src is not None and hooks_json_src.exists():

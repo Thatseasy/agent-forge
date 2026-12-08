@@ -14,15 +14,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_FORGE_DIR = REPO_ROOT / "src" / "forge"
 
-BASELINE_FS_CALLS: dict[str, int] = {
-    "benchmark/ablation.py": 3,
-    "benchmark/runner.py": 7,
-    "gate/normalizer.py": 1,
-    "gate/pipeline.py": 1,
-    "refine/usage_audit.py": 1,
-    "sync/lockfile.py": 3,
-    "units/manager.py": 5,
-}
+BASELINE_FS_CALLS: dict[str, int] = {}
 
 BASELINE_SUBPROCESS_VIOLATIONS: dict[str, int] = {
     "benchmark/ablation.py": 1,
@@ -64,6 +56,8 @@ def test_no_new_unguarded_rmtree_or_copytree() -> None:
     """Prevent introducing new raw shutil.rmtree / shutil.copytree calls."""
     actual: dict[str, int] = {}
     for rel, path in _iter_src_forge_py():
+        if rel == "fs_safe.py":
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
         count = 0
         for node in ast.walk(tree):
@@ -89,6 +83,8 @@ def test_no_new_subprocess_run_without_timeout_and_stdin() -> None:
     """Prevent introducing new subprocess.run calls without explicit timeout= and stdin=."""
     actual: dict[str, int] = {}
     for rel, path in _iter_src_forge_py():
+        if rel == "fs_safe.py":
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
         count = 0
         for node in ast.walk(tree):

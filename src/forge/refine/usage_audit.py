@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from forge.benchmark.scoring import resource_utilization_rate
 from forge.config import ForgeConfig, estimate_tokens, write_json_utf8_lf, write_text_utf8_lf
+from forge.fs_safe import safe_rmtree
 from forge.gate.dedup import check_semantic_duplicates
 
 
@@ -212,7 +213,7 @@ def audit_and_prune_skills(
             if apply_archive and not dry_run and reasons and loc_label == "library":
                 dest = config.archive_dir / "deprecated" / f"{today}-{sdir.name}"
                 if dest.exists():
-                    shutil.rmtree(dest)
+                    safe_rmtree(dest, allowed_root=config.archive_dir)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(sdir), str(dest))
                 write_text_utf8_lf(
