@@ -18,6 +18,7 @@ from _hook_lib import (  # noqa: E402
     extract_tool_target,
     get_session,
     load_all_state,
+    maybe_run_graph_adapter,
     normalize_rel_path,
     read_stdin_json,
     resolve_repo_root,
@@ -82,6 +83,8 @@ def _is_raw_pii_target(target: str) -> bool:
 
 def main() -> None:
     payload = read_stdin_json()
+    if maybe_run_graph_adapter("PostToolUse", payload):
+        return
     root = resolve_repo_root()
     conversation_id = str(payload.get("conversationId") or "default")
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}

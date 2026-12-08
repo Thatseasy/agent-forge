@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import platform
 import subprocess
 from pathlib import Path
 
+from forge.config import write_json_utf8_lf
 from forge.graphs.models import PreflightFinding, PreflightReport
 
 
@@ -217,6 +219,72 @@ def _check_repo_security_audit(repo: Path, findings: list[PreflightFinding]) -> 
         )
 
 
+def _check_vscode_watcher_exclude(
+    repo: Path,
+    *,
+    fix: bool,
+    findings: list[PreflightFinding],
+    fixes_applied: list[str],
+) -> None:
+    """Ensure `.vscode/settings.json` (if present) excludes `**/.git/**` from file watchers."""
+    settings_path = repo / ".vscode" / "settings.json"
+    if not settings_path.is_file():
+        return
+
+    try:
+        data = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        findings.append(
+            PreflightFinding(
+                check_id="vscode.watcher_exclude_git",
+                severity="warning",
+                message=f".vscode/settings.json is not valid JSON ({exc}).",
+                remediation='Add "files.watcherExclude": {"**/.git/**": true} manually.',
+            )
+        )
+        return
+
+    if not isinstance(data, dict):
+        data = {}
+
+    watcher_excl = data.get("files.watcherExclude")
+    has_git_exclude = isinstance(watcher_excl, dict) and watcher_excl.get("**/.git/**") is True
+    if has_git_exclude:
+        findings.append(
+            PreflightFinding(
+                check_id="vscode.watcher_exclude_git",
+                severity="ok",
+                message='.vscode/settings.json excludes "**/.git/**" from file watchers.',
+            )
+        )
+        return
+
+    if fix:
+        merged_excl = dict(watcher_excl) if isinstance(watcher_excl, dict) else {}
+        merged_excl["**/.git/**"] = True
+        data["files.watcherExclude"] = merged_excl
+        write_json_utf8_lf(settings_path, data)
+        fixes_applied.append('set .vscode/settings.json files.watcherExclude["**/.git/**"]=true')
+        findings.append(
+            PreflightFinding(
+                check_id="vscode.watcher_exclude_git",
+                severity="ok",
+                message='Added "**/.git/**": true to .vscode/settings.json files.watcherExclude.',
+                fixed=True,
+            )
+        )
+        return
+
+    findings.append(
+        PreflightFinding(
+            check_id="vscode.watcher_exclude_git",
+            severity="warning",
+            message='.vscode/settings.json is missing files.watcherExclude["**/.git/**"] = true.',
+            remediation='Add "files.watcherExclude": {"**/.git/**": true} or run --fix.',
+        )
+    )
+
+
 def run_graph_preflight(
     target_repo: Path,
     *,
@@ -278,7 +346,10 @@ def run_graph_preflight(
     # 4. Security audit of untrusted repo files & git config
     _check_repo_security_audit(repo, findings)
 
-    # 5. Committed HEAD & clean main worktree check
+    # 5. VS Code / Antigravity `.git/index` watcher race guard
+    _check_vscode_watcher_exclude(repo, fix=fix, findings=findings, fixes_applied=fixes_applied)
+
+    # 6. Committed HEAD & clean main worktree check
     if base_ref_mode == "committed_head_only":
         head_proc = _run_git(repo, ["rev-parse", "--verify", "HEAD"])
         if head_proc.returncode != 0:

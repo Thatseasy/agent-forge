@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import fnmatch
+import importlib
+import importlib.util
 import json
 import os
 import sys
@@ -47,6 +49,46 @@ def write_stdout_json(payload: dict[str, Any]) -> None:
     """Write UTF-8 JSON response to stdout."""
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+
+
+def maybe_run_graph_adapter(
+    event: str,
+    payload: dict[str, Any],
+    *,
+    default_decision: str = "allow",
+) -> bool:
+    """Delegate to `forge.hooks_runtime.adapter` when `FORGE_ACTIVE_NODE_MANIFEST` is set."""
+    if not os.environ.get("FORGE_ACTIVE_NODE_MANIFEST", "").strip():
+        return False
+    mod: Any = None
+    repo_root = Path(__file__).resolve().parents[2]
+    local_adapter = repo_root / "src" / "forge" / "hooks_runtime" / "adapter.py"
+    if local_adapter.is_file():
+        spec = importlib.util.spec_from_file_location("forge_hooks_runtime_adapter", local_adapter)
+        if spec is not None and spec.loader is not None:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+    else:
+        try:
+            mod = importlib.import_module("forge.hooks_runtime.adapter")
+        except ImportError:
+            mod = None
+    if mod is None:
+        write_stdout_json({"decision": "deny", "reason": "Graph runtime adapter unavailable."})
+        return True
+    try:
+        manifest = mod._load_active_manifest()
+        if event == "PreToolUse":
+            mod._handle_pre_tool_use(
+                payload, manifest, harness="antigravity", default_decision=default_decision
+            )
+        elif event == "PostToolUse":
+            mod._handle_post_tool_use(payload, manifest, harness="antigravity")
+        else:
+            mod._handle_stop(payload, manifest, harness="antigravity")
+    except Exception as exc:  # noqa: BLE001
+        write_stdout_json({"decision": "deny", "reason": f"Fail-closed graph hook error: {exc}"})
+    return True
 
 
 def _state_path(root: Path) -> Path:

@@ -16,6 +16,7 @@ from forge.benchmark.models import EvalTask, TrialTelemetry
 from forge.benchmark.scoring import estimate_cost_usd
 from forge.benchmark.skill_pack import resolve_skill_dirs
 from forge.config import ForgeConfig, write_text_utf8_lf
+from forge.graphs.fit import fit_tool_output
 
 
 @runtime_checkable
@@ -434,7 +435,11 @@ class DirectApiRunnerAdapter:
                     fn_obj = _read_field(tc, "function") or {}
                     fn_name = str(_read_field(fn_obj, "name") or "")
                     raw_args = _read_field(fn_obj, "arguments") or "{}"
-                    result_text = _dispatch_tool(worktree_dir, fn_name, raw_args)
+                    raw_result = _dispatch_tool(worktree_dir, fn_name, raw_args)
+                    result_text = fit_tool_output(
+                        raw_result,
+                        repo_root=worktree_dir,
+                    ).text
                     messages.append(
                         {
                             "role": "tool",

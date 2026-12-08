@@ -7,6 +7,7 @@ from forge.graphs.ect import (
     replay_ect_transform,
     verify_ect_certificate,
 )
+from forge.graphs.fit import FitResult, fit_tool_output
 from forge.graphs.models import (
     ALLOWED_ECT_TRANSFORMS,
     GRAPH_SCHEMA_VERSION,
@@ -48,6 +49,11 @@ from forge.graphs.models import (
     WorktreeIsolationSpec,
 )
 from forge.graphs.preflight import run_graph_preflight
+from forge.graphs.proc import (
+    ManagedProcessResult,
+    allocate_node_port_block,
+    run_managed_process,
+)
 from forge.graphs.store import RunStateStore
 from forge.graphs.validator import (
     compute_graph_descriptor_sha256,
@@ -72,12 +78,14 @@ __all__ = [
     "EctSlotSpec",
     "EctTransformName",
     "EctVerdict",
+    "FitResult",
     "GraphManifest",
     "GraphNodeSpec",
     "GraphValidationResult",
     "IdempotencyRecord",
     "IdempotencyStatus",
     "IntegrationResult",
+    "ManagedProcessResult",
     "McpProvenance",
     "MergeTreeResult",
     "PreflightFinding",
@@ -98,12 +106,15 @@ __all__ = [
     "WorktreeHandle",
     "WorktreeIsolationSpec",
     "WorktreeWaveManager",
+    "allocate_node_port_block",
     "compute_graph_descriptor_sha256",
     "compute_normalized_ledger_sha256",
+    "fit_tool_output",
     "load_and_validate_graph",
     "paths_overlap",
     "replay_ect_transform",
     "run_graph_preflight",
+    "run_managed_process",
     "validate_graph",
     "verify_ect_certificate",
 ]

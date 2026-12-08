@@ -15,6 +15,7 @@ if str(HOOKS_DIR) not in sys.path:
 from _hook_lib import (  # noqa: E402
     get_session,
     load_all_state,
+    maybe_run_graph_adapter,
     read_stdin_json,
     resolve_repo_root,
     save_all_state,
@@ -99,6 +100,8 @@ def _stale_tauri_binary(root: Path, changed_ui_paths: list[str]) -> str:
 
 def main() -> None:
     payload = read_stdin_json()
+    if maybe_run_graph_adapter("Stop", payload):
+        return
     root = resolve_repo_root()
     conversation_id = str(payload.get("conversationId") or "default")
     fully_idle = bool(payload.get("fullyIdle", True))

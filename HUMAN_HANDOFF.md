@@ -36,3 +36,5 @@ This repository has completed Stage 3 hardening (`#15`–`#22`) on private `main
    ```bash
    agent-forge unit install https://github.com/Thatseasy/agent-forge-units.git
    ```
+6. **Local Antigravity CLI Upgrade (`agy 1.5.18` -> `>= 1.5.25`):**
+   The local workstation currently runs `agy 1.5.18`. Upgrade to `agy >= 1.5.25` before enabling live Stage 4 graph runs (`PostToolUse.overwriteResult` requires `>= 1.5.21`, `agy plugin validate` requires `>= 1.5.23`, and allowlist throttling + fail-open hook parity require `>= 1.5.25`).

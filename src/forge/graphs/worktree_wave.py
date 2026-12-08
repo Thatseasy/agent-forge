@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
-import subprocess
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from forge.graphs.models import (
     WaveNodeRecord,
     WorktreeHandle,
 )
+from forge.graphs.proc import ManagedProcessResult, run_managed_process
 from forge.graphs.store import RunStateStore
 
 
@@ -31,7 +33,12 @@ class WorktreeWaveManager:
     def __init__(self, target_repo: Path, store: RunStateStore) -> None:
         self.repo = target_repo.expanduser().resolve()
         self.store = store
-        self.worktrees_root = (self.store.run_dir / "worktrees").resolve()
+        env_wt_root = os.environ.get("FORGE_WORKTREE_ROOT", "").strip()
+        if env_wt_root:
+            base_wt = Path(env_wt_root).expanduser().resolve()
+            self.worktrees_root = (base_wt / self.store.run_id).resolve()
+        else:
+            self.worktrees_root = (self.store.run_dir / "worktrees").resolve()
         self.worktrees_root.mkdir(parents=True, exist_ok=True)
 
     def _run_git(
@@ -40,17 +47,11 @@ class WorktreeWaveManager:
         *,
         cwd: Path | None = None,
         timeout: int = 30,
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+    ) -> ManagedProcessResult:
+        return run_managed_process(
             ["git", "-c", "core.fsmonitor=false", *args],
             cwd=cwd or self.repo,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
+            timeout=float(timeout),
         )
 
     def supports_relative_paths(self) -> bool:
@@ -70,7 +71,14 @@ class WorktreeWaveManager:
         if wt_path.exists():
             self._run_git(["worktree", "remove", "--force", str(wt_path)], timeout=30)
         if wt_path.exists():
-            safe_rmtree(wt_path, allowed_root=self.worktrees_root, ignore_errors=True)
+            for delay in (0.1, 0.25, 0.5):
+                try:
+                    safe_rmtree(wt_path, allowed_root=self.worktrees_root, ignore_errors=False)
+                    break
+                except PermissionError:
+                    time.sleep(delay)
+            if wt_path.exists():
+                safe_rmtree(wt_path, allowed_root=self.worktrees_root, ignore_errors=True)
         self._run_git(["worktree", "prune"], timeout=15)
 
     def create_node_worktree(
@@ -494,19 +502,13 @@ class WorktreeWaveManager:
             )
 
         try:
-            test_proc = subprocess.run(
+            test_proc = run_managed_process(
                 list(test_cmd),
                 cwd=wt_path,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=test_timeout_sec,
-                check=False,
+                timeout=float(test_timeout_sec),
             )
             output = (test_proc.stdout + "\n" + test_proc.stderr).strip()
-            passed = test_proc.returncode == 0
+            passed = not test_proc.timed_out and test_proc.returncode == 0
             if passed:
                 self.store.update_rollback_metadata(last_clean_git_ref=integration_ref)
             return IntegrationResult(

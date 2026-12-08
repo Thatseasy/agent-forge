@@ -18,6 +18,7 @@ from _hook_lib import (  # noqa: E402
     get_session,
     load_all_state,
     load_ownership_policy,
+    maybe_run_graph_adapter,
     normalize_rel_path,
     path_matches_patterns,
     read_stdin_json,
@@ -73,6 +74,8 @@ def _detect_inline_pii_or_secret(content: str) -> str:
 
 def main() -> None:
     payload = read_stdin_json()
+    if maybe_run_graph_adapter("PreToolUse", payload, default_decision="ask"):
+        return
     root = resolve_repo_root()
     conversation_id = str(payload.get("conversationId") or "default")
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
