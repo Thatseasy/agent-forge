@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -18,6 +20,12 @@ from forge.config import ForgeConfig
 from forge.discovery import DiscoveryCollector
 from forge.doctor import run_doctor
 from forge.gate import GatePipeline, GateReport
+from forge.graphs import (
+    RunStateStore,
+    load_and_validate_graph,
+    run_graph_preflight,
+    validate_graph,
+)
 from forge.init_wizard import OPTIONAL_API_KEY_NAMES, run_init, summarize_init_json
 from forge.paths import find_forge_checkout, resolve_target_workspace
 from forge.plugin_pkg import build_plugin, validate_plugin
@@ -46,9 +54,13 @@ app = typer.Typer(
 nudge_app = typer.Typer(help="Manage evolutionary nudge backlog items.")
 unit_app = typer.Typer(help="Manage canonical domain specialist units (`library/units/`).")
 plugin_app = typer.Typer(help="Validate and build distributable Antigravity plugin bundles.")
+graph_app = typer.Typer(
+    help="Declarative Agent-Graph control plane (validate, preflight, init, status)."
+)
 app.add_typer(nudge_app, name="nudge")
 app.add_typer(unit_app, name="unit")
 app.add_typer(plugin_app, name="plugin")
+app.add_typer(graph_app, name="graph")
 console = Console()
 
 
@@ -1199,6 +1211,186 @@ def cmd_plugin_build(
         f"[green]Built plugin[/green] wheel={rep.wheel_path} "
         f"bundled_assets={rep.wheel_bundled_assets_count}"
     )
+
+
+@graph_app.command("validate")
+def cmd_graph_validate(
+    graph_path: Annotated[Path, typer.Argument(help="Path to graph.yaml manifest.")],
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON validation result.")
+    ] = False,
+) -> None:
+    """Validate a declarative `graph.yaml` (`agent-forge.graph/v1`) deterministically."""
+    res = validate_graph(graph_path.expanduser().resolve())
+    if json_output:
+        typer.echo(json.dumps(res.model_dump(mode="json"), indent=2))
+    else:
+        status_tag = "[green]VALID[/green]" if res.valid else "[red]INVALID[/red]"
+        console.print(
+            f"Graph validate {status_tag} waves={res.wave_count} nodes={res.node_count} "
+            f"sha256={res.descriptor_sha256[:12] or 'none'}"
+        )
+        for warn in res.warnings:
+            console.print(f"[yellow]WARN:[/yellow] {warn}")
+        for err in res.errors:
+            console.print(f"[red]ERROR:[/red] {err}")
+    if not res.valid:
+        raise typer.Exit(code=1)
+
+
+@graph_app.command("preflight")
+def cmd_graph_preflight(
+    target: Annotated[Path, typer.Option("--target", help="Target Git repository path.")],
+    fix: Annotated[
+        bool, typer.Option("--fix", help="Apply safe local git config hardening fixes.")
+    ] = False,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON preflight report.")
+    ] = False,
+) -> None:
+    """Run Pre-Flight-Doctor on a target repository before starting a graph run."""
+    rep = run_graph_preflight(target.expanduser().resolve(), fix=fix)
+    if json_output:
+        typer.echo(json.dumps(rep.model_dump(mode="json"), indent=2))
+    else:
+        status_tag = "[green]OK[/green]" if rep.ok else "[red]FAILED[/red]"
+        console.print(
+            f"Graph preflight {status_tag} repo={rep.target_repo} "
+            f"ref_backend={rep.ref_backend or 'unknown'}"
+        )
+        for finding in rep.findings:
+            color = {"ok": "green", "warning": "yellow", "error": "red"}[finding.severity]
+            console.print(f"  [{color}]{finding.severity.upper()}[/{color}] {finding.check_id}: "
+                          f"{finding.message}")
+    if not rep.ok:
+        raise typer.Exit(code=1)
+
+
+@graph_app.command("init")
+def cmd_graph_init(
+    graph_path: Annotated[Path, typer.Argument(help="Path to graph.yaml manifest.")],
+    target: Annotated[Path, typer.Option("--target", help="Target Git repository path.")],
+    objective: Annotated[str, typer.Option("--objective", help="Run objective description.")],
+    archetype: Annotated[
+        str, typer.Option("--archetype", help="Optional unit/archetype identifier.")
+    ] = "",
+    run_id: Annotated[
+        str | None, typer.Option("--run-id", help="Optional explicit single-segment run ID.")
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON initialization result.")
+    ] = False,
+) -> None:
+    """Validate graph, run preflight, and initialize SQLite-WAL run state + `state.json`."""
+    resolved_graph = graph_path.expanduser().resolve()
+    manifest, val_res = load_and_validate_graph(resolved_graph)
+    if manifest is None or not val_res.valid:
+        for err in val_res.errors:
+            console.print(f"[red]ERROR:[/red] {err}")
+        raise typer.Exit(code=1)
+
+    resolved_target = resolve_target_workspace(target)
+    preflight = run_graph_preflight(resolved_target, fix=False)
+    if not preflight.ok:
+        for err in preflight.errors:
+            console.print(f"[red]PREFLIGHT ERROR:[/red] {err}")
+        raise typer.Exit(code=1)
+
+    head_proc = subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "rev-parse", "HEAD"],
+        cwd=resolved_target,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+        check=False,
+    )
+    if head_proc.returncode != 0 or not head_proc.stdout.strip():
+        console.print(f"[red]ERROR:[/red] Unable to resolve HEAD in {resolved_target}")
+        raise typer.Exit(code=1)
+
+    cfg = ForgeConfig.load()
+    resolved_run_id = run_id or f"run-{uuid.uuid4().hex[:12]}"
+    store = RunStateStore(resolved_run_id, home_dir=cfg.home_dir)
+    contract = {"archetype": archetype} if archetype else {}
+    run_rec = store.init_run(
+        manifest,
+        objective=objective,
+        base_commit_sha=head_proc.stdout.strip(),
+        context_contract=contract,
+    )
+    state_path = store.export_state_json()
+
+    if json_output:
+        typer.echo(
+            json.dumps(
+                {
+                    "run": run_rec.model_dump(mode="json"),
+                    "state_json": str(state_path),
+                    "sqlite_db": str(store.db_path),
+                },
+                indent=2,
+            )
+        )
+    else:
+        console.print(
+            f"[green]Initialized run[/green] run_id={run_rec.run_id} "
+            f"unit={run_rec.unit} sha256={run_rec.graph_descriptor_sha256[:12]}"
+        )
+        console.print(f"[dim]sqlite={store.db_path} state={state_path}[/dim]")
+
+
+@graph_app.command("status")
+def cmd_graph_status(
+    run_id: Annotated[str, typer.Argument(help="Run ID under AGENT_FORGE_HOME/runs/.")],
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON status report.")
+    ] = False,
+) -> None:
+    """Inspect SQLite-WAL run status, wave nodes, and rollback metadata."""
+    cfg = ForgeConfig.load()
+    store = RunStateStore(run_id, home_dir=cfg.home_dir)
+    try:
+        run_rec = store.get_run()
+    except KeyError as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    nodes = store.list_wave_nodes()
+    skill_state = store.get_skill_state()
+    rollback = store.get_rollback_metadata()
+
+    if json_output:
+        typer.echo(
+            json.dumps(
+                {
+                    "run": run_rec.model_dump(mode="json"),
+                    "wave_nodes": [n.model_dump(mode="json") for n in nodes],
+                    "skill_state": skill_state.model_dump(mode="json"),
+                    "rollback_metadata": rollback.model_dump(mode="json"),
+                },
+                indent=2,
+            )
+        )
+        return
+
+    table = Table(title=f"Agent-Graph Run {run_rec.run_id} (phase={run_rec.phase})")
+    table.add_column("Wave")
+    table.add_column("Node")
+    table.add_column("Status")
+    table.add_column("Attempt", justify="right")
+    table.add_column("Staging Ref")
+    for node in nodes:
+        table.add_row(
+            node.wave_id,
+            node.node_id,
+            node.status,
+            str(node.attempt),
+            node.staging_ref or "-",
+        )
+    console.print(table)
 
 
 if __name__ == "__main__":

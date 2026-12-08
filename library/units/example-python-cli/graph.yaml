@@ -1,0 +1,227 @@
+schema_version: agent-forge.graph/v1
+unit: example-python-cli
+git_namespace: refs/harness/runs
+
+prefix_cache_policy:
+  mode: static_superset_plus_late_suffix
+  cache_key_template: "{unit}:{graph_sha12}:{node_id}"
+  ttl_tier: 5m
+  max_context_tokens: 64000
+  tool_output_fit:
+    char_limit_first: 8192
+    line_limit_after: 200
+    strategy: head_tail
+    spill_to_git_blob: true
+
+context_adapters:
+  unit_playbook:
+    kind: unit_playbook
+    source: library/units/example-python-cli/PLAYBOOK.md
+    max_tokens: 2000
+    required: true
+  repo_tree:
+    kind: file_tree
+    source: "."
+    max_tokens: 3000
+    required: true
+
+waves:
+  - id: wave_1_plan
+    execution: sequential
+    max_parallel: 1
+    join_policy: wait_all_with_partial_preservation
+    worktree_isolation:
+      enabled: false
+      use_relative_paths: true
+      disable_worktree_config_ext: true
+      base_ref_mode: committed_head_only
+      staging_ref_pattern: "refs/harness/waves/{run_id}/{wave_id}/{node_id}"
+      pre_merge_check: git_merge_tree_write_tree
+    nodes:
+      - plan_scope
+
+  - id: wave_2_implement
+    execution: parallel
+    max_parallel: 2
+    join_policy: wait_all_with_partial_preservation
+    worktree_isolation:
+      enabled: true
+      use_relative_paths: true
+      disable_worktree_config_ext: true
+      base_ref_mode: committed_head_only
+      staging_ref_pattern: "refs/harness/waves/{run_id}/{wave_id}/{node_id}"
+      pre_merge_check: git_merge_tree_write_tree
+    depends_on:
+      - wave_1_plan
+    nodes:
+      - implement_cli_module
+      - implement_cli_tests
+
+  - id: wave_3_verify
+    execution: sequential
+    max_parallel: 1
+    join_policy: wait_all_with_partial_preservation
+    worktree_isolation:
+      enabled: false
+      use_relative_paths: true
+      disable_worktree_config_ext: true
+      base_ref_mode: committed_head_only
+      staging_ref_pattern: "refs/harness/waves/{run_id}/{wave_id}/{node_id}"
+      pre_merge_check: git_merge_tree_write_tree
+    depends_on:
+      - wave_2_implement
+    nodes:
+      - verify_pytest_gate
+
+nodes:
+  plan_scope:
+    runner: native_coding_agent
+    backend: antigravity_cli
+    model: gemini-3.8-flash
+    model_tier: lower_tier
+    scaffolding: structured
+    max_turns: 6
+    timeout_sec: 180
+    owned_paths:
+      - docs/plan.md
+    side_effect_class: PURE
+    tagout:
+      allowed_tools:
+        - read_file
+        - rg_search
+      runtime_enforce_hook: true
+      late_bound_redirect: "Route edits to wave_2_implement; emit structured plan facts via SKILL.state."
+    ect_contract:
+      required_slots:
+        - name: plan_ready
+          evidence_tool: state_patch
+          transform: exact_bool_true
+          scope: node
+      allow_extra_slots: false
+      on_ect_reject: continue_with_feedback
+    retry:
+      max_attempts: 2
+      on_timeout: mark_indeterminate_and_reconcile
+      on_exhausted: preserve_siblings_and_escalate
+    goal_gate: false
+    steps:
+      - Inspect target repository structure and CLI entrypoints.
+      - Record affected module paths and constraints in SKILL.state.
+
+  implement_cli_module:
+    runner: native_coding_agent
+    backend: claude_code
+    model: claude-sonnet-4-6
+    model_tier: frontier
+    scaffolding: freehand_perimeter
+    max_turns: 8
+    timeout_sec: 300
+    owned_paths:
+      - src/**
+    side_effect_class: COMPENSABLE
+    compensation:
+      strategy: git_abandon_worktree_ref
+      action: "Archive unmerged worktree state to refs/harness/abandoned/{run_id}/{node_id}"
+      timeout_sec: 60
+    idempotency_key_template: "{run_id}:{wave_id}:{node_id}:attempt-{attempt}"
+    tagout:
+      allowed_tools:
+        - read_file
+        - edit_file
+        - write_file
+        - run_command
+      runtime_enforce_hook: true
+      late_bound_redirect: "Modify only src/** files inside the assigned worktree and verify imports."
+    ect_contract:
+      required_slots:
+        - name: changed_files
+          evidence_tool: git_diff_names
+          transform: set_union
+          scope: node
+      allow_extra_slots: false
+      on_ect_reject: continue_with_feedback
+    retry:
+      max_attempts: 2
+      on_timeout: mark_indeterminate_and_reconcile
+      on_exhausted: preserve_siblings_and_escalate
+    goal_gate: false
+    depends_on:
+      - plan_scope
+    steps:
+      - Implement the scoped CLI module changes with UTF-8 LF hygiene.
+      - Verify module imports cleanly without side effects.
+
+  implement_cli_tests:
+    runner: native_coding_agent
+    backend: codex_cli
+    model: gpt-5.4-codex
+    model_tier: frontier
+    scaffolding: freehand_perimeter
+    max_turns: 8
+    timeout_sec: 300
+    owned_paths:
+      - tests/**
+    side_effect_class: COMPENSABLE
+    compensation:
+      strategy: git_abandon_worktree_ref
+      action: "Archive unmerged worktree state to refs/harness/abandoned/{run_id}/{node_id}"
+      timeout_sec: 60
+    idempotency_key_template: "{run_id}:{wave_id}:{node_id}:attempt-{attempt}"
+    tagout:
+      allowed_tools:
+        - read_file
+        - edit_file
+        - write_file
+        - run_command
+      runtime_enforce_hook: true
+      late_bound_redirect: "Modify only tests/** files inside the assigned worktree."
+    ect_contract:
+      required_slots:
+        - name: test_files
+          evidence_tool: git_diff_names
+          transform: set_union
+          scope: node
+      allow_extra_slots: false
+      on_ect_reject: continue_with_feedback
+    retry:
+      max_attempts: 2
+      on_timeout: mark_indeterminate_and_reconcile
+      on_exhausted: preserve_siblings_and_escalate
+    goal_gate: false
+    depends_on:
+      - plan_scope
+    steps:
+      - Add deterministic pytest unit tests covering the CLI contract.
+
+  verify_pytest_gate:
+    runner: python_deterministic_gate
+    backend: local_python
+    model: null
+    model_tier: lower_tier
+    scaffolding: structured
+    max_turns: 4
+    timeout_sec: 180
+    owned_paths: []
+    side_effect_class: PURE
+    tagout:
+      allowed_tools: []
+      runtime_enforce_hook: false
+      late_bound_redirect: ""
+    ect_contract:
+      required_slots:
+        - name: pytest_passed
+          evidence_tool: pytest_runner
+          transform: exact_bool_true
+          scope: wave
+      allow_extra_slots: false
+      on_ect_reject: fail_node
+    retry:
+      max_attempts: 1
+      on_timeout: mark_indeterminate_and_reconcile
+      on_exhausted: fail_wave
+    goal_gate: true
+    depends_on:
+      - implement_cli_module
+      - implement_cli_tests
+    steps:
+      - Run git merge-tree --write-tree and execute pytest on the disposable integration branch.

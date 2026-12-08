@@ -38,6 +38,12 @@ def resolve_platformdirs_home() -> Path:
     return Path(platformdirs.user_data_dir("agent-forge", appauthor=False)).expanduser().resolve()
 
 
+def resolve_graph_runs_dir(home_dir: Path | None = None) -> Path:
+    """Return the local-first Agent-Graph runs directory (`AGENT_FORGE_HOME/runs`)."""
+    base = (home_dir or resolve_agent_forge_home()).expanduser().resolve()
+    return base / "runs"
+
+
 def resolve_agent_forge_home() -> Path:
     """Resolve writable user state directory (`AGENT_FORGE_HOME` or `~/.agent-forge`)."""
     env_home = os.environ.get("AGENT_FORGE_HOME", "").strip()
