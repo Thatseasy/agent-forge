@@ -18,6 +18,9 @@ from forge.doctor import run_doctor
 from forge.gate import GatePipeline
 from forge.graphs import (
     EctCertificate,
+    RunStateStore,
+    attribute_run_failures,
+    export_run_trace_bundle,
     load_and_validate_graph,
     run_graph_preflight,
 )
@@ -859,11 +862,11 @@ def forge_eval(
 
 @_register_tool()
 def forge_evolve(
-    action: Literal["retro", "nudge", "prune", "lock"],
+    action: Literal["retro", "nudge", "prune", "lock", "graph_bundle", "graph_diagnose"],
     target_path: str = "",
     options_json: str = "{}",
 ) -> str:
-    """Run Stage 4/5 retro nudges, nudge apply, skill pruning, or lockfile verify."""
+    """Run retro nudges, skill pruning, lockfile verify, or graph bundle/diagnose."""
     try:
         cfg = ForgeConfig.load()
         opts = _parse_json_obj(options_json, "options_json")
@@ -1017,6 +1020,48 @@ def forge_evolve(
                     "missing": res.missing,
                     "untracked": res.untracked,
                 },
+                artifact_paths=[str(report_path)],
+            )
+
+        if action == "graph_bundle":
+            run_id = str(opts.get("run_id") or target_path or "").strip()
+            if not run_id:
+                raise ValueError("options_json.run_id is required for graph_bundle.")
+            store = RunStateStore(run_id, home_dir=cfg.home_dir)
+            run_rec = store.get_run()
+            raw_repo = str(
+                opts.get("repo_path") or run_rec.context_contract.get("target_repo") or ""
+            )
+            repo = Path(raw_repo).expanduser().resolve() if raw_repo else _resolve_target("")
+            b_res = export_run_trace_bundle(repo, store)
+            return _compact_json(
+                status="ok" if b_res.verified else "error",
+                summary_one_line=(
+                    f"Bundled {run_id} -> {b_res.git_ref} ({b_res.size_bytes} bytes)."
+                ),
+                metrics=b_res.model_dump(mode="json"),
+                artifact_paths=[b_res.bundle_path],
+            )
+
+        if action == "graph_diagnose":
+            run_id = str(opts.get("run_id") or target_path or "").strip()
+            if not run_id:
+                raise ValueError("options_json.run_id is required for graph_diagnose.")
+            store = RunStateStore(run_id, home_dir=cfg.home_dir)
+            diag_rep = attribute_run_failures(
+                store,
+                goal_gate_failed=bool(opts.get("goal_gate_failed", False)),
+            )
+            report_path = run_dir / f"graph_diagnose_{run_id}.json"
+            write_json_utf8_lf(report_path, diag_rep.model_dump(mode="json"))
+            return _compact_json(
+                status="ok",
+                summary_one_line=(
+                    f"Diagnosed {run_id}: class={diag_rep.primary_error_class or 'clean'} "
+                    f"skill_edit_allowed={diag_rep.skill_edit_allowed} "
+                    f"causes={diag_rep.unique_root_cause_count}/{diag_rep.raw_finding_count}."
+                ),
+                metrics=diag_rep.model_dump(mode="json"),
                 artifact_paths=[str(report_path)],
             )
 

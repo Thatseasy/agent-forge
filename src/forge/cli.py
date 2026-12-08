@@ -20,7 +20,11 @@ from forge.doctor import run_doctor
 from forge.gate import GatePipeline, GateReport
 from forge.graphs import (
     RunStateStore,
+    attribute_run_failures,
+    compare_monolith_vs_graph,
+    export_run_trace_bundle,
     run_graph_preflight,
+    run_unit_regression_gate,
     validate_graph,
 )
 from forge.graphs.ops import graph_init_run, graph_plan_next_wave, graph_resume_run
@@ -1413,6 +1417,101 @@ def cmd_graph_status(
             node.staging_ref or "-",
         )
     console.print(table)
+
+
+@graph_app.command("bundle")
+def cmd_graph_bundle(
+    run_id: Annotated[str, typer.Argument(help="Run ID under AGENT_FORGE_HOME/runs/.")],
+    target: Annotated[
+        Path | None, typer.Option("--target", help="Target Git repo (optional override).")
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON bundle result.")
+    ] = False,
+) -> None:
+    """Archive run traces to `refs/harness/runs/<run_id>` and export a verified `.bundle`."""
+    cfg = ForgeConfig.load()
+    store = RunStateStore(run_id, home_dir=cfg.home_dir)
+    run_rec = store.get_run()
+    raw_repo = str(run_rec.context_contract.get("target_repo") or "")
+    repo = resolve_target_workspace(target) if target is not None else (
+        Path(raw_repo).expanduser().resolve() if raw_repo else Path.cwd().resolve()
+    )
+    res = export_run_trace_bundle(repo, store)
+    if json_output:
+        typer.echo(json.dumps(res.model_dump(mode="json"), indent=2))
+    else:
+        console.print(
+            f"[green]Exported bundle[/green] ref={res.git_ref} "
+            f"verified={res.verified} path={res.bundle_path}"
+        )
+
+
+@graph_app.command("diagnose")
+def cmd_graph_diagnose(
+    run_id: Annotated[str, typer.Argument(help="Run ID under AGENT_FORGE_HOME/runs/.")],
+    goal_gate_failed: Annotated[
+        bool, typer.Option("--goal-gate-failed", help="Include exit goal-gate failure signal.")
+    ] = False,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON attribution report.")
+    ] = False,
+) -> None:
+    """Run deterministic 4-class error attribution (`infra -> node -> edge -> graph`)."""
+    cfg = ForgeConfig.load()
+    store = RunStateStore(run_id, home_dir=cfg.home_dir)
+    rep = attribute_run_failures(store, goal_gate_failed=goal_gate_failed)
+    if json_output:
+        typer.echo(json.dumps(rep.model_dump(mode="json"), indent=2))
+    else:
+        console.print(
+            f"Graph diagnose run={rep.run_id} primary={rep.primary_error_class or 'clean'} "
+            f"skill_edit_allowed={rep.skill_edit_allowed} owner={rep.owner} "
+            f"unique_causes={rep.unique_root_cause_count}/{rep.raw_finding_count}"
+        )
+
+
+@graph_app.command("regress")
+def cmd_graph_regress(
+    unit_path: Annotated[Path, typer.Argument(help="Path to specialist `units/<domain>/`.")],
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON regression gate report.")
+    ] = False,
+) -> None:
+    """Run 3-stage domain-isolated anti-forgetting regression gate on a specialist unit."""
+    cfg = ForgeConfig.load()
+    rep = run_unit_regression_gate(unit_path.expanduser().resolve(), config=cfg)
+    if json_output:
+        typer.echo(json.dumps(rep.model_dump(mode="json"), indent=2))
+    else:
+        console.print(
+            f"Graph regress unit={rep.domain} approved={rep.approved} "
+            f"s1={rep.stage1_passed} s2={rep.stage2_passed} s3={rep.stage3_passed}"
+        )
+    if not rep.approved:
+        raise typer.Exit(code=1)
+
+
+@graph_app.command("bench")
+def cmd_graph_bench(
+    graph_path: Annotated[Path, typer.Argument(help="Path to graph.yaml manifest.")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Run deterministic 0-USD monolith vs graph compare.")
+    ] = True,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON benchmark comparison.")
+    ] = False,
+) -> None:
+    """Compare `monolith` vs `graph` across the 4 error classes and cache/ECT metrics."""
+    rep = compare_monolith_vs_graph(graph_path.expanduser().resolve(), dry_run=dry_run)
+    if json_output:
+        typer.echo(json.dumps(rep.model_dump(mode="json"), indent=2))
+    else:
+        console.print(
+            f"Graph bench unit={rep.unit} winner={rep.winner} "
+            f"graph_cache_hit={rep.graph.cache_hit_rate} "
+            f"monolith_cache_hit={rep.monolith.cache_hit_rate}"
+        )
 
 
 if __name__ == "__main__":

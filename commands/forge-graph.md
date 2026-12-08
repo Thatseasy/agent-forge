@@ -20,10 +20,13 @@ Run a deterministic, cache-stable Agent-Graph orchestration loop over isolated G
    - Record state/evidence via `forge_eval(action="graph_state_patch", spec_json='{"run_id": "<run_id>", "node_id": "<node_id>", "patch": {...}, "receipt": {...}}')`.
    - Verify the edge via `forge_eval(action="graph_ect_submit", spec_json='{"run_id": "<run_id>", "certificate": {...}}')`.
    - On partial failure / timeout, call `forge_eval(action="graph_resume", spec_json='{"run_id": "<run_id>"}')` to skip `ECT_VERIFIED` nodes and reconcile `INDETERMINATE_TIMEOUT` nodes.
-4. **CLI fallback**:
+4. **Diagnostics & Trace Bundles (on failure or archive):**
+   - Call `forge_evolve(action="graph_diagnose", options_json='{"run_id": "<run_id>"}')` and `forge_evolve(action="graph_bundle", options_json='{"run_id": "<run_id>"}')`.
+5. **CLI fallback**:
    - `agent-forge graph preflight --target <repo>` | `agent-forge graph validate <graph.yaml>`
    - `agent-forge graph init <graph.yaml> --target <repo> --objective "..."`
    - `agent-forge graph plan <run_id>` | `agent-forge graph resume <run_id>` | `agent-forge graph status <run_id>`
+   - `agent-forge graph diagnose <run_id>` | `agent-forge graph bundle <run_id>` | `agent-forge graph bench <graph.yaml> --dry-run`
 
 ## Output Contract
 

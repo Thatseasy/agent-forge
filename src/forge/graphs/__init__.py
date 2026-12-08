@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from forge.graphs.attribution import (
+    AttributionFinding,
+    AttributionReport,
+    ErrorClass,
+    RootCauseTuple,
+    attribute_run_failures,
+    deduplicate_root_causes,
+)
 from forge.graphs.compiler import (
     FROZEN_SLIM_MCP_TOOLSET,
     CompiledNodeBriefing,
@@ -63,13 +71,34 @@ from forge.graphs.models import (
     WorktreeHandle,
     WorktreeIsolationSpec,
 )
+from forge.graphs.otel import (
+    DiagnosticActionEntry,
+    DiagnosticCaseIndex,
+    NormalizedCacheUsage,
+    OtelGenAiSpan,
+    build_diagnostic_case_index,
+    normalize_otel_span,
+)
 from forge.graphs.preflight import run_graph_preflight
 from forge.graphs.proc import (
     ManagedProcessResult,
     allocate_node_port_block,
     run_managed_process,
 )
+from forge.graphs.regression import (
+    GraphBenchArmMetrics,
+    GraphBenchComparison,
+    RegressionGateReport,
+    compare_monolith_vs_graph,
+    run_unit_regression_gate,
+)
 from forge.graphs.store import RunStateStore
+from forge.graphs.traces import (
+    TraceBundleResult,
+    TraceCommitResult,
+    commit_run_trace_to_git,
+    export_run_trace_bundle,
+)
 from forge.graphs.validator import (
     compute_graph_descriptor_sha256,
     load_and_validate_graph,
@@ -85,10 +114,14 @@ __all__ = [
     "MAX_CONTEXT_TOKENS_HARD_LIMIT",
     "MAX_PARALLEL_WORKERS_LIMIT",
     "STATE_SCHEMA_VERSION",
+    "AttributionFinding",
+    "AttributionReport",
     "CompensationSpec",
     "CompiledNodeBriefing",
     "ContextAdapterConfig",
     "ContextContract",
+    "DiagnosticActionEntry",
+    "DiagnosticCaseIndex",
     "EctCertificate",
     "EctClaim",
     "EctContractSpec",
@@ -96,7 +129,10 @@ __all__ = [
     "EctSlotSpec",
     "EctTransformName",
     "EctVerdict",
+    "ErrorClass",
     "FitResult",
+    "GraphBenchArmMetrics",
+    "GraphBenchComparison",
     "GraphManifest",
     "GraphNodeSpec",
     "GraphValidationResult",
@@ -106,12 +142,16 @@ __all__ = [
     "ManagedProcessResult",
     "McpProvenance",
     "MergeTreeResult",
+    "NormalizedCacheUsage",
+    "OtelGenAiSpan",
     "PreflightFinding",
     "PreflightReport",
     "PrefixCachePolicy",
     "ReconcileResult",
+    "RegressionGateReport",
     "RetryPolicySpec",
     "RollbackMetadataRecord",
+    "RootCauseTuple",
     "RunRecord",
     "RunStateStore",
     "SkillStateModel",
@@ -120,6 +160,8 @@ __all__ = [
     "TacitFragment",
     "TagOutSpec",
     "ToolOutputFitPolicy",
+    "TraceBundleResult",
+    "TraceCommitResult",
     "WaveNodeRecord",
     "WaveNodeStatus",
     "WaveSpec",
@@ -127,20 +169,28 @@ __all__ = [
     "WorktreeIsolationSpec",
     "WorktreeWaveManager",
     "allocate_node_port_block",
+    "attribute_run_failures",
+    "build_diagnostic_case_index",
     "build_static_prefix",
     "check_domain_scaffolds",
+    "commit_run_trace_to_git",
+    "compare_monolith_vs_graph",
     "compile_node_briefing",
     "compile_wave_briefings",
     "compute_graph_descriptor_sha256",
     "compute_normalized_ledger_sha256",
     "decide_context_contract",
+    "deduplicate_root_causes",
+    "export_run_trace_bundle",
     "fit_tool_output",
     "load_and_filter_tacit_fragments",
     "load_and_validate_graph",
+    "normalize_otel_span",
     "paths_overlap",
     "replay_ect_transform",
     "run_graph_preflight",
     "run_managed_process",
+    "run_unit_regression_gate",
     "validate_graph",
     "verify_ect_certificate",
 ]
