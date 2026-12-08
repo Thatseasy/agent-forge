@@ -16,6 +16,18 @@ from forge.config import ForgeConfig, write_json_utf8_lf
 from forge.discovery import DiscoveryCollector
 from forge.doctor import run_doctor
 from forge.gate import GatePipeline
+from forge.graphs import (
+    EctCertificate,
+    load_and_validate_graph,
+    run_graph_preflight,
+)
+from forge.graphs.ops import (
+    graph_apply_state_patch,
+    graph_init_run,
+    graph_plan_next_wave,
+    graph_resume_run,
+    graph_submit_ect,
+)
 from forge.paths import ensure_agent_forge_home, resolve_target_workspace
 from forge.qa import QAExplorer
 from forge.refine import RetroEngine, audit_and_prune_skills
@@ -172,11 +184,20 @@ def forge_doctor(
 
 @_register_tool()
 def forge_workspace(
-    action: Literal["audit", "source", "setup", "gate", "sanitize"],
+    action: Literal[
+        "audit",
+        "source",
+        "setup",
+        "gate",
+        "sanitize",
+        "graph_validate",
+        "graph_preflight",
+        "graph_init",
+    ],
     target_path: str = "",
     options_json: str = "{}",
 ) -> str:
-    """Run 0-USD workspace audit, source, setup, gate, or sanitize and log artifacts."""
+    """Run workspace audit, source, setup, gate, sanitize, or graph preflight/init."""
     try:
         cfg = ForgeConfig.load()
         target_dir = _resolve_target(target_path)
@@ -392,6 +413,62 @@ def forge_workspace(
                 artifact_paths=[str(report_path)],
             )
 
+        if action == "graph_validate":
+            raw_gp = str(opts.get("graph_path") or target_path or "").strip()
+            if not raw_gp:
+                raise ValueError("options_json.graph_path or target_path required.")
+            _, val_res = load_and_validate_graph(Path(raw_gp).expanduser().resolve())
+            report_path = run_dir / "graph_validate.json"
+            write_json_utf8_lf(report_path, val_res.model_dump(mode="json"))
+            return _compact_json(
+                status="ok" if val_res.valid else "error",
+                summary_one_line=(
+                    f"Graph valid={val_res.valid} waves={val_res.wave_count} "
+                    f"nodes={val_res.node_count} sha={val_res.descriptor_sha256[:12]}."
+                ),
+                metrics=val_res.model_dump(mode="json"),
+                artifact_paths=[str(report_path)],
+            )
+
+        if action == "graph_preflight":
+            fix_flag = bool(opts.get("fix", False))
+            rep_pre = run_graph_preflight(target_dir, fix=fix_flag)
+            report_path = run_dir / "graph_preflight.json"
+            write_json_utf8_lf(report_path, rep_pre.model_dump(mode="json"))
+            return _compact_json(
+                status="ok" if rep_pre.ok else "error",
+                summary_one_line=(
+                    f"Preflight ok={rep_pre.ok} errors={len(rep_pre.errors)} "
+                    f"warnings={len(rep_pre.warnings)} fixes={len(rep_pre.fixes_applied)}."
+                ),
+                metrics=rep_pre.model_dump(mode="json"),
+                artifact_paths=[str(report_path)],
+            )
+
+        if action == "graph_init":
+            raw_gp = str(opts.get("graph_path") or "").strip()
+            objective = str(opts.get("objective") or "").strip()
+            if not raw_gp or not objective:
+                raise ValueError("options_json.graph_path and objective are required.")
+            init_res = graph_init_run(
+                cfg,
+                graph_path=Path(raw_gp).expanduser().resolve(),
+                target_repo=target_dir,
+                objective=objective,
+                archetype=str(opts.get("archetype") or ""),
+                risk_class=str(opts.get("risk_class") or ""),
+                run_id=str(opts.get("run_id") or ""),
+            )
+            return _compact_json(
+                status="ok",
+                summary_one_line=(
+                    f"Initialized graph run={init_res['run']['run_id']} "
+                    f"archetype={init_res['contract']['archetype']}."
+                ),
+                metrics=init_res,
+                artifact_paths=[init_res["state_json"], init_res["sqlite_db"]],
+            )
+
         raise ValueError(f"Unsupported workspace action: {action!r}")
     except Exception as exc:
         return _error_json(exc)
@@ -510,11 +587,20 @@ def forge_research(
 
 @_register_tool()
 def forge_eval(
-    action: Literal["bench", "qa", "unit"],
+    action: Literal[
+        "bench",
+        "qa",
+        "unit",
+        "graph_next_wave",
+        "graph_state_patch",
+        "graph_ect_submit",
+        "graph_audit_edge",
+        "graph_resume",
+    ],
     target_path: str = "",
     spec_json: str = "{}",
 ) -> str:
-    """Run Stage 3 ablation bench, exploratory QA, or specialist unit list/install/sync."""
+    """Run ablation bench, QA, specialist unit ops, or graph wave/ECT orchestration."""
     try:
         cfg = ForgeConfig.load()
         target_dir = _resolve_target(target_path)
@@ -689,6 +775,82 @@ def forge_eval(
                     artifact_paths=[str(report_path)],
                 )
             raise ValueError(f"Unsupported unit op: {op!r}")
+
+        if action == "graph_next_wave":
+            run_id = str(spec.get("run_id") or target_path or "").strip()
+            if not run_id:
+                raise ValueError("spec_json.run_id is required for graph_next_wave.")
+            res = graph_plan_next_wave(cfg, run_id=run_id, dry_run=dry_run)
+            artifacts = [p for p in (res.get("briefings_path"), res.get("state_json")) if p]
+            return _compact_json(
+                status="ok",
+                summary_one_line=(
+                    f"Graph run={run_id} done={res['done']} wave={res['wave_id'] or 'none'} "
+                    f"nodes={len(res.get('node_ids', []))}."
+                ),
+                metrics=res,
+                artifact_paths=artifacts,
+            )
+
+        if action == "graph_state_patch":
+            run_id = str(spec.get("run_id") or "").strip()
+            node_id = str(spec.get("node_id") or "").strip()
+            patch = spec.get("patch")
+            if not run_id or not node_id or not isinstance(patch, dict):
+                raise ValueError("spec_json.run_id, node_id, and patch dict are required.")
+            raw_receipt = spec.get("receipt")
+            receipt_dict = raw_receipt if isinstance(raw_receipt, dict) else None
+            res = graph_apply_state_patch(
+                cfg,
+                run_id=run_id,
+                node_id=node_id,
+                patch=patch,
+                receipt_data=receipt_dict,
+            )
+            return _compact_json(
+                status="ok",
+                summary_one_line=f"Patched SKILL.state for {run_id}/{node_id}.",
+                metrics=res,
+                artifact_paths=[res["state_json"]],
+            )
+
+        if action in {"graph_ect_submit", "graph_audit_edge"}:
+            run_id = str(spec.get("run_id") or "").strip()
+            raw_cert = spec.get("certificate")
+            if not run_id or not isinstance(raw_cert, dict):
+                raise ValueError("spec_json.run_id and certificate dict are required.")
+            cert = EctCertificate.model_validate(raw_cert)
+            res = graph_submit_ect(
+                cfg,
+                run_id=run_id,
+                certificate=cert,
+                allow_extra_slots=bool(spec.get("allow_extra_slots", False)),
+            )
+            verdict_str = res["verdict"]["verdict"]
+            return _compact_json(
+                status="ok" if verdict_str == "complete" else "error",
+                summary_one_line=(
+                    f"ECT {cert.node_id}: verdict={verdict_str} "
+                    f"reasons={res['verdict']['reason_codes']}."
+                ),
+                metrics=res,
+                artifact_paths=[res["state_json"]],
+            )
+
+        if action == "graph_resume":
+            run_id = str(spec.get("run_id") or target_path or "").strip()
+            if not run_id:
+                raise ValueError("spec_json.run_id is required for graph_resume.")
+            res = graph_resume_run(cfg, run_id=run_id)
+            return _compact_json(
+                status="ok",
+                summary_one_line=(
+                    f"Resumed {run_id}: skipped={len(res['skipped_verified'])} "
+                    f"reconciled={len(res['reconciled'])} remaining={len(res['remaining_nodes'])}."
+                ),
+                metrics=res,
+                artifact_paths=[res["state_json"]],
+            )
 
         raise ValueError(f"Unsupported eval action: {action!r}")
     except Exception as exc:

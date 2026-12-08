@@ -1,0 +1,10 @@
+id: cli-utf8-lf-output
+trigger_cue: "Writing CLI files, JSON reports, or terminal output on Windows"
+operating_envelope:
+  archetype: cli_tool
+exclusions:
+  archetype: library_sdk
+heuristic: "Always write CLI output files via write_text_utf8_lf / write_json_utf8_lf and avoid raw print() for structured payloads."
+counter_explanation: "Raw Path.write_text on Windows defaults to CRLF or CP1252, breaking repo hygiene invariants."
+provenance: "unit:example-python-cli/01-cli-conventions"
+peer_reviewed: true

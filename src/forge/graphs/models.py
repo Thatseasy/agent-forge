@@ -76,6 +76,13 @@ class ContextAdapterConfig(BaseModel):
     source: str = ""
     max_tokens: int = Field(default=4000, ge=0, le=MAX_CONTEXT_TOKENS_HARD_LIMIT)
     required: bool = False
+    archetype: str = ""
+    risk_class: Literal["low", "medium", "high"] = "medium"
+    primary_data_source: str = ""
+    optimization_target: str = ""
+    rubric_ref: str = ""
+    priorities: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
 
 
 class WorktreeIsolationSpec(BaseModel):

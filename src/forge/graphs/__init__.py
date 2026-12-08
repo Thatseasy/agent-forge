@@ -2,6 +2,21 @@
 
 from __future__ import annotations
 
+from forge.graphs.compiler import (
+    FROZEN_SLIM_MCP_TOOLSET,
+    CompiledNodeBriefing,
+    build_static_prefix,
+    compile_node_briefing,
+    compile_wave_briefings,
+)
+from forge.graphs.context import (
+    ContextContract,
+    TacitFilterResult,
+    TacitFragment,
+    check_domain_scaffolds,
+    decide_context_contract,
+    load_and_filter_tacit_fragments,
+)
 from forge.graphs.ect import (
     compute_normalized_ledger_sha256,
     replay_ect_transform,
@@ -65,12 +80,15 @@ from forge.graphs.worktree_wave import WorktreeWaveManager
 
 __all__ = [
     "ALLOWED_ECT_TRANSFORMS",
+    "FROZEN_SLIM_MCP_TOOLSET",
     "GRAPH_SCHEMA_VERSION",
     "MAX_CONTEXT_TOKENS_HARD_LIMIT",
     "MAX_PARALLEL_WORKERS_LIMIT",
     "STATE_SCHEMA_VERSION",
     "CompensationSpec",
+    "CompiledNodeBriefing",
     "ContextAdapterConfig",
+    "ContextContract",
     "EctCertificate",
     "EctClaim",
     "EctContractSpec",
@@ -98,6 +116,8 @@ __all__ = [
     "RunStateStore",
     "SkillStateModel",
     "StateExportV1",
+    "TacitFilterResult",
+    "TacitFragment",
     "TagOutSpec",
     "ToolOutputFitPolicy",
     "WaveNodeRecord",
@@ -107,9 +127,15 @@ __all__ = [
     "WorktreeIsolationSpec",
     "WorktreeWaveManager",
     "allocate_node_port_block",
+    "build_static_prefix",
+    "check_domain_scaffolds",
+    "compile_node_briefing",
+    "compile_wave_briefings",
     "compute_graph_descriptor_sha256",
     "compute_normalized_ledger_sha256",
+    "decide_context_contract",
     "fit_tool_output",
+    "load_and_filter_tacit_fragments",
     "load_and_validate_graph",
     "paths_overlap",
     "replay_ect_transform",

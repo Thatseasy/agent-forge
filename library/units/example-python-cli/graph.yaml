@@ -4,7 +4,7 @@ git_namespace: refs/harness/runs
 
 prefix_cache_policy:
   mode: static_superset_plus_late_suffix
-  cache_key_template: "{unit}:{graph_sha12}:{node_id}"
+  cache_key_template: "{unit}:{archetype}:{toolset_hash}"
   ttl_tier: 5m
   max_context_tokens: 64000
   tool_output_fit:
@@ -14,16 +14,46 @@ prefix_cache_policy:
     spill_to_git_blob: true
 
 context_adapters:
-  unit_playbook:
-    kind: unit_playbook
-    source: library/units/example-python-cli/PLAYBOOK.md
+  cli_tool:
+    kind: rubric
+    source: domain/rubrics/cli_tool.md
     max_tokens: 2000
     required: true
-  repo_tree:
-    kind: file_tree
-    source: "."
-    max_tokens: 3000
-    required: true
+    archetype: cli_tool
+    risk_class: medium
+    primary_data_source: cli_arguments_and_files
+    optimization_target: deterministic_cli_ux_and_utf8_lf
+    rubric_ref: domain/rubrics/cli_tool.md
+    priorities:
+      - typer_json_output
+      - utf8_lf_file_writes
+      - fail_closed_path_guards
+    keywords:
+      - cli
+      - typer
+      - command
+      - terminal
+      - subcommand
+  library_sdk:
+    kind: rubric
+    source: domain/rubrics/library_sdk.md
+    max_tokens: 2000
+    required: false
+    archetype: library_sdk
+    risk_class: medium
+    primary_data_source: python_api_contracts
+    optimization_target: pydantic_v2_and_strict_typing
+    rubric_ref: domain/rubrics/library_sdk.md
+    priorities:
+      - pydantic_v2_models
+      - strict_mypy_exports
+      - zero_import_side_effects
+    keywords:
+      - sdk
+      - library
+      - api
+      - package
+      - module
 
 waves:
   - id: wave_1_plan

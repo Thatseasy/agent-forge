@@ -26,3 +26,4 @@ Token-lean skill engineering, setup, gating, benchmarking, and QA pipeline.
 | `/forge-unit` | `forge_eval(action="unit")` | `agent-forge unit list\|install\|sync` / `tailor` |
 | `/forge-qa` | `forge_eval(action="qa")` | `agent-forge qa --url <url>` |
 | `/forge-retro` | `forge_evolve(action="retro"\|"nudge"\|"prune"\|"lock")` | `agent-forge retro` / `prune` / `lock --verify` |
+| `/forge-graph` | `forge_workspace(action="graph_*")` / `forge_eval(action="graph_*")` | `agent-forge graph validate\|preflight\|init\|plan\|resume` |

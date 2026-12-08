@@ -1,0 +1,10 @@
+id: sdk-public-api-stability
+trigger_cue: "Exposing reusable Python library functions or Pydantic v2 models"
+operating_envelope:
+  archetype: library_sdk
+exclusions:
+  archetype: cli_tool
+heuristic: "Keep public SDK signatures typed, re-export via __all__, and avoid Typer/Rich imports inside core library modules."
+counter_explanation: "Coupling core SDK modules to CLI presentation libraries bloats imports and breaks headless embedding."
+provenance: "unit:example-python-cli/01-cli-conventions"
+peer_reviewed: true

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -172,3 +173,202 @@ def test_stdio_mcp_server_external_workspace_isolation(tmp_path: Path) -> None:
     out = anyio.run(_exercise)
     assert out["token_count"] <= 1200
     assert (forge_home / "runs").is_dir()
+
+
+def test_stdio_mcp_server_graph_end_to_end_and_token_budget(tmp_path: Path) -> None:
+    from forge.graphs import (
+        EctCertificate,
+        EctClaim,
+        EctReceipt,
+        GraphManifest,
+        compute_graph_descriptor_sha256,
+        compute_normalized_ledger_sha256,
+    )
+
+    forge_home = tmp_path / "forge_home"
+    target_repo = tmp_path / "graph_repo"
+    target_repo.mkdir(parents=True, exist_ok=True)
+    for cmd in (
+        ["git", "init", "-b", "main"],
+        ["git", "config", "--local", "user.name", "forge-test"],
+        ["git", "config", "--local", "user.email", "forge-test@local"],
+    ):
+        subprocess.run(
+            cmd, cwd=target_repo, stdin=subprocess.DEVNULL, check=True, capture_output=True
+        )
+    (target_repo / "README.md").write_text("# Graph Repo\n", encoding="utf-8", newline="\n")
+    subprocess.run(
+        ["git", "add", "-A"],
+        cwd=target_repo,
+        stdin=subprocess.DEVNULL,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "init"],
+        cwd=target_repo,
+        stdin=subprocess.DEVNULL,
+        check=True,
+        capture_output=True,
+    )
+
+    graph_path = REPO_ROOT / "library" / "units" / "example-python-cli" / "graph.yaml"
+    manifest = GraphManifest.load(graph_path)
+    desc_sha = compute_graph_descriptor_sha256(manifest)
+
+    env = {
+        **os.environ,
+        "AGENT_FORGE_HOME": str(forge_home),
+        "PYTHONUTF8": "1",
+    }
+    env.pop("FORGE_ROOT", None)
+    server_params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "forge.mcp_server"],
+        env=env,
+        cwd=target_repo,
+    )
+
+    async def _exercise_graph() -> int:
+        async with stdio_client(server_params) as (read_stream, write_stream):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                tools_res = await session.list_tools()
+                tools_payload = [
+                    t.model_dump(mode="json", by_alias=True, exclude_none=True)
+                    for t in tools_res.tools
+                ]
+                token_count = estimate_tokens(json.dumps(tools_payload))
+                assert len(tools_res.tools) == 5
+                assert token_count <= 1200
+
+                val_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_workspace",
+                        {
+                            "action": "graph_validate",
+                            "options_json": json.dumps({"graph_path": str(graph_path)}),
+                        },
+                    )
+                )
+                assert val_rep["status"] == "ok"
+
+                pre_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_workspace",
+                        {
+                            "action": "graph_preflight",
+                            "target_path": str(target_repo),
+                            "options_json": json.dumps({"fix": False}),
+                        },
+                    )
+                )
+                assert pre_rep["status"] == "ok"
+
+                init_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_workspace",
+                        {
+                            "action": "graph_init",
+                            "target_path": str(target_repo),
+                            "options_json": json.dumps(
+                                {
+                                    "graph_path": str(graph_path),
+                                    "objective": "Add CLI command",
+                                    "archetype": "cli_tool",
+                                    "run_id": "run-mcp-e2e",
+                                }
+                            ),
+                        },
+                    )
+                )
+                assert init_rep["status"] == "ok"
+                assert init_rep["metrics"]["contract"]["archetype"] == "cli_tool"
+
+                wave1 = _extract_json(
+                    await session.call_tool(
+                        "forge_eval",
+                        {
+                            "action": "graph_next_wave",
+                            "spec_json": json.dumps({"run_id": "run-mcp-e2e"}),
+                        },
+                    )
+                )
+                assert wave1["status"] == "ok"
+                assert wave1["metrics"]["wave_id"] == "wave_1_plan"
+
+                receipt = EctReceipt(
+                    receipt_id="rcpt-plan-1",
+                    node_id="plan_scope",
+                    tool="state_patch",
+                    args_sha256="a" * 64,
+                    response_sha256="b" * 64,
+                    payload=True,
+                    validated=True,
+                    scope="node",
+                )
+                patch_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_eval",
+                        {
+                            "action": "graph_state_patch",
+                            "spec_json": json.dumps(
+                                {
+                                    "run_id": "run-mcp-e2e",
+                                    "node_id": "plan_scope",
+                                    "patch": {"known_facts": {"plan": "ready"}},
+                                    "receipt": receipt.model_dump(mode="json"),
+                                }
+                            ),
+                        },
+                    )
+                )
+                assert patch_rep["status"] == "ok"
+
+                cert = EctCertificate(
+                    node_id="plan_scope",
+                    graph_descriptor_sha256=desc_sha,
+                    normalized_ledger_sha256=compute_normalized_ledger_sha256([receipt]),
+                    claims=[
+                        EctClaim(
+                            slot="plan_ready",
+                            value=True,
+                            evidence_ids=["rcpt-plan-1"],
+                            evidence_tool="state_patch",
+                            transform="exact_bool_true",
+                            scope="node",
+                        )
+                    ],
+                )
+                ect_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_eval",
+                        {
+                            "action": "graph_ect_submit",
+                            "spec_json": json.dumps(
+                                {
+                                    "run_id": "run-mcp-e2e",
+                                    "certificate": cert.model_dump(mode="json"),
+                                }
+                            ),
+                        },
+                    )
+                )
+                assert ect_rep["status"] == "ok"
+                assert ect_rep["metrics"]["verdict"]["verdict"] == "complete"
+
+                resume_rep = _extract_json(
+                    await session.call_tool(
+                        "forge_eval",
+                        {
+                            "action": "graph_resume",
+                            "spec_json": json.dumps({"run_id": "run-mcp-e2e"}),
+                        },
+                    )
+                )
+                assert resume_rep["status"] == "ok"
+                assert "plan_scope" in resume_rep["metrics"]["skipped_verified"]
+                return token_count
+
+    tok = anyio.run(_exercise_graph)
+    assert tok <= 1200

@@ -17,7 +17,7 @@ def test_plugin_validate_strict_passes_repo_root() -> None:
     report = validate_plugin(REPO_ROOT)
     assert report.valid is True, f"Errors: {report.errors}"
     assert report.name == "agent-forge"
-    assert report.command_count == 8
+    assert report.command_count == 9
     assert 1 <= report.skill_count <= 3
     assert report.agent_count >= 3
     assert report.rules_line_count < 60

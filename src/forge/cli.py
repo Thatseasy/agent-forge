@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -22,10 +20,10 @@ from forge.doctor import run_doctor
 from forge.gate import GatePipeline, GateReport
 from forge.graphs import (
     RunStateStore,
-    load_and_validate_graph,
     run_graph_preflight,
     validate_graph,
 )
+from forge.graphs.ops import graph_init_run, graph_plan_next_wave, graph_resume_run
 from forge.init_wizard import OPTIONAL_API_KEY_NAMES, run_init, summarize_init_json
 from forge.paths import find_forge_checkout, resolve_target_workspace
 from forge.plugin_pkg import build_plugin, validate_plugin
@@ -1274,6 +1272,9 @@ def cmd_graph_init(
     archetype: Annotated[
         str, typer.Option("--archetype", help="Optional unit/archetype identifier.")
     ] = "",
+    risk_class: Annotated[
+        str, typer.Option("--risk-class", help="Optional low|medium|high risk hint.")
+    ] = "",
     run_id: Annotated[
         str | None, typer.Option("--run-id", help="Optional explicit single-segment run ID.")
     ] = None,
@@ -1281,65 +1282,86 @@ def cmd_graph_init(
         bool, typer.Option("--json", help="Emit structured JSON initialization result.")
     ] = False,
 ) -> None:
-    """Validate graph, run preflight, and initialize SQLite-WAL run state + `state.json`."""
-    resolved_graph = graph_path.expanduser().resolve()
-    manifest, val_res = load_and_validate_graph(resolved_graph)
-    if manifest is None or not val_res.valid:
-        for err in val_res.errors:
-            console.print(f"[red]ERROR:[/red] {err}")
-        raise typer.Exit(code=1)
-
-    resolved_target = resolve_target_workspace(target)
-    preflight = run_graph_preflight(resolved_target, fix=False)
-    if not preflight.ok:
-        for err in preflight.errors:
-            console.print(f"[red]PREFLIGHT ERROR:[/red] {err}")
-        raise typer.Exit(code=1)
-
-    head_proc = subprocess.run(
-        ["git", "-c", "core.fsmonitor=false", "rev-parse", "HEAD"],
-        cwd=resolved_target,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=15,
-        check=False,
-    )
-    if head_proc.returncode != 0 or not head_proc.stdout.strip():
-        console.print(f"[red]ERROR:[/red] Unable to resolve HEAD in {resolved_target}")
-        raise typer.Exit(code=1)
-
+    """Validate graph, run preflight, decide context contract, and initialize SQLite-WAL run."""
     cfg = ForgeConfig.load()
-    resolved_run_id = run_id or f"run-{uuid.uuid4().hex[:12]}"
-    store = RunStateStore(resolved_run_id, home_dir=cfg.home_dir)
-    contract = {"archetype": archetype} if archetype else {}
-    run_rec = store.init_run(
-        manifest,
-        objective=objective,
-        base_commit_sha=head_proc.stdout.strip(),
-        context_contract=contract,
-    )
-    state_path = store.export_state_json()
+    resolved_target = resolve_target_workspace(target)
+    try:
+        res = graph_init_run(
+            cfg,
+            graph_path=graph_path.expanduser().resolve(),
+            target_repo=resolved_target,
+            objective=objective,
+            archetype=archetype,
+            risk_class=risk_class,
+            run_id=run_id or "",
+        )
+    except (ValueError, RuntimeError, FileNotFoundError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
 
     if json_output:
-        typer.echo(
-            json.dumps(
-                {
-                    "run": run_rec.model_dump(mode="json"),
-                    "state_json": str(state_path),
-                    "sqlite_db": str(store.db_path),
-                },
-                indent=2,
-            )
+        typer.echo(json.dumps(res, indent=2))
+    else:
+        run_rec = res["run"]
+        console.print(
+            f"[green]Initialized run[/green] run_id={run_rec['run_id']} "
+            f"unit={run_rec['unit']} archetype={res['contract']['archetype']} "
+            f"sha256={run_rec['graph_descriptor_sha256'][:12]}"
         )
+        console.print(f"[dim]sqlite={res['sqlite_db']} state={res['state_json']}[/dim]")
+
+
+@graph_app.command("plan")
+def cmd_graph_plan(
+    run_id: Annotated[str, typer.Argument(help="Run ID under AGENT_FORGE_HOME/runs/.")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Compile briefings without creating worktrees.")
+    ] = False,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON wave plan.")
+    ] = False,
+) -> None:
+    """Compile cache-stable briefings and per-node manifests for the next open wave."""
+    cfg = ForgeConfig.load()
+    try:
+        res = graph_plan_next_wave(cfg, run_id=run_id, dry_run=dry_run)
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if json_output:
+        typer.echo(json.dumps(res, indent=2))
+    elif res["done"]:
+        console.print(f"[green]Run {run_id} completed[/green] (all waves ECT_VERIFIED).")
     else:
         console.print(
-            f"[green]Initialized run[/green] run_id={run_rec.run_id} "
-            f"unit={run_rec.unit} sha256={run_rec.graph_descriptor_sha256[:12]}"
+            f"[green]Planned wave[/green] wave={res['wave_id']} "
+            f"nodes={res['node_ids']} briefings={res['briefings_path']}"
         )
-        console.print(f"[dim]sqlite={store.db_path} state={state_path}[/dim]")
+
+
+@graph_app.command("resume")
+def cmd_graph_resume(
+    run_id: Annotated[str, typer.Argument(help="Run ID under AGENT_FORGE_HOME/runs/.")],
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Emit structured JSON resume summary.")
+    ] = False,
+) -> None:
+    """Skip ECT_VERIFIED nodes and reconcile INDETERMINATE_TIMEOUT nodes before retry."""
+    cfg = ForgeConfig.load()
+    try:
+        res = graph_resume_run(cfg, run_id=run_id)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        console.print(f"[red]ERROR:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if json_output:
+        typer.echo(json.dumps(res, indent=2))
+    else:
+        console.print(
+            f"[green]Resumed run[/green] {run_id} skipped={res['skipped_verified']} "
+            f"reconciled={len(res['reconciled'])} remaining={res['remaining_nodes']}"
+        )
 
 
 @graph_app.command("status")

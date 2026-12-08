@@ -23,6 +23,7 @@ EXPECTED_COMMANDS = {
     "forge-qa",
     "forge-gate",
     "forge-retro",
+    "forge-graph",
 }
 EXPECTED_SKILLS = {
     "forge-orchestrator",
@@ -173,7 +174,7 @@ def test_rules_and_combined_static_context_budget() -> None:
 
 def test_plugin_files_encoding_lf_and_privacy() -> None:
     files = _owned_plugin_files()
-    assert len(files) == 18  # 4 root/test + 8 commands + 3 skills + 3 agents
+    assert len(files) == 19  # 4 root/test + 9 commands + 3 skills + 3 agents
     for path in files:
         raw = path.read_bytes()
         assert not raw.startswith(b"\xef\xbb\xbf"), f"BOM found in {path}"
