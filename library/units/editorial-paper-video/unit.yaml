@@ -1,0 +1,36 @@
+domain: editorial-paper-video
+version: "1.0.0"
+description: Academic-Paper / Editorial Motion Video Harness (Storyboard, Paper-UI, SVG-Motion, TTS-Sync, QA-Gate).
+profile: core-minimal
+skills:
+  - editorial-paper-video-storyboard
+  - editorial-paper-video-ui
+  - editorial-paper-video-motion
+  - editorial-paper-video-qa
+corpus_dir: corpus
+eval_suites: []
+sanitized_verified: true
+compliance_notes:
+  - Contains strictly generic editorial video harness guidelines with zero credentials or personal data.
+synergies:
+  problem_class: Automated Academic-Paper & Editorial Motion Explainer Videos (Remotion + SVG + TTS + QA-Gate)
+  team_roles:
+    editorial-paper-video-storyboard: Storyboard-Planner, 2-column paper structure, camera zoom targets, voiceover script
+    editorial-paper-video-ui: Monochrome paper design tokens, 2-column CSS grid, serif/mono typography, algorithm boxes
+    editorial-paper-video-motion: Animated SVG flowcharts, step charts, stroke-dashoffset line drawing, camera rig
+    editorial-paper-video-qa: Headless MP4/keyframe render audit, overlap/contrast/readability/sync gate, max-3-patch loop
+  synergies:
+    - Contract-first freeze of storyboard.json and design-tokens.json enables parallel UI, Motion, and Audio work.
+    - Audio timestamps drive exact Remotion frame durations instead of hardcoded guesses.
+    - Strict separation between component authors and QA-Auditor prevents blind render regressions.
+  blind_spots:
+    - Requires Node.js/Remotion and a TTS provider configured in the target project for final MP4 rendering.
+  evidence_ref: unit:editorial-paper-video v1.0.0
+  keywords:
+    - editorial-video
+    - academic-paper
+    - remotion
+    - svg-motion
+    - storyboard
+    - qa-gate
+  updated_at: "2026-12-08"
