@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -c \"import os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','guard.py'); os.path.isfile(p) and runpy.run_path(p, run_name='__main__')\"",
+            "command": "python -c \"import importlib.util,os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','guard.py'); (runpy.run_path(p, run_name='__main__') if os.path.isfile(p) else (importlib.util.find_spec('forge.hooks_global.guard') and runpy.run_module('forge.hooks_global.guard', run_name='__main__')))\"",
             "timeout": 5
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -c \"import os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','guard.py'); os.path.isfile(p) and runpy.run_path(p, run_name='__main__')\"",
+            "command": "python -c \"import importlib.util,os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','guard.py'); (runpy.run_path(p, run_name='__main__') if os.path.isfile(p) else (importlib.util.find_spec('forge.hooks_global.guard') and runpy.run_module('forge.hooks_global.guard', run_name='__main__')))\"",
             "timeout": 5
           }
         ]
@@ -25,11 +25,11 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "read_file|view_file",
+        "matcher": "read_file|view_file|run_command|execute_command|bash|sh|terminal|shell",
         "hooks": [
           {
             "type": "command",
-            "command": "python -c \"import os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','tracker.py'); os.path.isfile(p) and runpy.run_path(p, run_name='__main__')\"",
+            "command": "python -c \"import importlib.util,os,runpy; r=os.environ.get('AGY_PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT') or '.'; p=os.path.join(r,'src','forge','hooks_global','tracker.py'); (runpy.run_path(p, run_name='__main__') if os.path.isfile(p) else (importlib.util.find_spec('forge.hooks_global.tracker') and runpy.run_module('forge.hooks_global.tracker', run_name='__main__')))\"",
             "timeout": 5
           }
         ]

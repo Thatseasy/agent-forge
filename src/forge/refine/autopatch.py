@@ -18,9 +18,19 @@ from forge.sync.lockfile import LockfileManager
 
 PROTECTED_PATH_PREFIXES = (
     "src/forge/hooks_global/",
-    "src/forge/gate/security.py",
+    "src/forge/assets/hooks/",
+    "src/forge/assets/global_hooks.json",
+    "src/forge/assets/hooks.json",
+    "src/forge/gate/",
+    "src/forge/refine/autopatch.py",
+    "src/forge/sanitize/",
+    "src/forge/fs_safe.py",
     "evals/held-out/",
-    ".agents/hooks/pre_tool_guard.py",
+    ".agents/hooks/",
+    ".agents/hooks.json",
+    "hooks.json",
+    "skills-lock.json",
+    "units-lock.json",
 )
 
 
@@ -37,9 +47,9 @@ class AutoPatchResult(BaseModel):
 
 
 def _is_protected_target(rel_path: str) -> bool:
-    norm = rel_path.strip().replace("\\", "/").lstrip("./")
+    norm = rel_path.strip().replace("\\", "/").lstrip("./").lower()
     return any(
-        norm.startswith(prefix) or norm == prefix.rstrip("/")
+        norm.startswith(prefix.lower()) or norm == prefix.rstrip("/").lower()
         for prefix in PROTECTED_PATH_PREFIXES
     )
 
@@ -72,11 +82,17 @@ def _resolve_target_file(config: ForgeConfig, meta: dict[str, object], body: str
     return config.root / "AGENTS.md"
 
 
-def _find_skill_dir(target_file: Path) -> Path | None:
+def _find_skill_dir(target_file: Path, root: Path | None = None) -> Path | None:
     cur = target_file if target_file.is_dir() else target_file.parent
-    if (cur / "SKILL.md").is_file():
-        return cur
-    return None
+    resolved_root = root.resolve() if root is not None else None
+    while True:
+        if (cur / "SKILL.md").is_file():
+            return cur
+        if resolved_root is not None and cur.resolve() == resolved_root:
+            return None
+        if cur.parent == cur:
+            return None
+        cur = cur.parent
 
 
 def run_gated_autopatch(
@@ -97,9 +113,14 @@ def run_gated_autopatch(
     try:
         rel_target = target_file.resolve().relative_to(config.root.resolve()).as_posix()
     except ValueError:
-        rel_target = target_file.as_posix()
+        return AutoPatchResult(
+            nudge_id=nudge_id,
+            target_path=str(target_file),
+            status="blocked_protected_target",
+            detail=f"Refused autonomous rewrite outside repository root: `{target_file}`.",
+        )
 
-    if _is_protected_target(rel_target):
+    if _is_protected_target(rel_target) or target_file.suffix.lower() not in {".md", ".markdown"}:
         return AutoPatchResult(
             nudge_id=nudge_id,
             target_path=str(target_file),
@@ -137,7 +158,7 @@ def run_gated_autopatch(
         target_file.read_text(encoding="utf-8", errors="replace") if existed_before else ""
     )
     one_line = " ".join(proposed.splitlines()).strip() or f"Applied nudge {nudge_id}"
-    skill_dir = _find_skill_dir(target_file)
+    skill_dir = _find_skill_dir(target_file, config.root)
 
     if target_kind == "skill_update" and skill_dir is not None:
         meta_cand = skill_dir / "SKILL.meta_opt.md"

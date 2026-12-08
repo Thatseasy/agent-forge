@@ -10,9 +10,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-WRITE_TOOLS = frozenset({"write_file", "edit_file", "write_to_file", "replace_file_content"})
+WRITE_TOOLS = frozenset(
+    {
+        "write_file",
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+    }
+)
 READ_TOOLS = frozenset({"read_file", "view_file"})
-SHELL_TOOLS = frozenset({"run_command"})
+SHELL_TOOLS = frozenset({"run_command", "execute_command", "bash", "sh", "terminal", "shell"})
 
 
 def resolve_repo_root() -> Path:
@@ -114,15 +122,21 @@ def normalize_rel_path(raw_path: str, root: Path) -> str:
         return ""
     cleaned = raw_path.strip().replace("\\", "/")
     try:
-        candidate = Path(raw_path)
-        if candidate.is_absolute():
-            rel = candidate.resolve().relative_to(root.resolve())
-            return rel.as_posix().lower()
+        resolved_root = root.resolve()
+        candidate = Path(cleaned)
+        resolved = (
+            candidate.resolve()
+            if candidate.is_absolute()
+            else (resolved_root / candidate).resolve()
+        )
+        rel = resolved.relative_to(resolved_root)
+        return rel.as_posix().lower()
     except (OSError, ValueError):
         pass
-    if cleaned.startswith("./"):
-        cleaned = cleaned[2:]
-    return cleaned.lower()
+    normed = os.path.normpath(cleaned).replace("\\", "/")
+    if normed.startswith("./"):
+        normed = normed[2:]
+    return normed.lower()
 
 
 def extract_tool_target(tool_call: dict[str, Any]) -> str:
@@ -136,9 +150,14 @@ def extract_tool_target(tool_call: dict[str, Any]) -> str:
         "TargetFile",
         "target_file",
         "AbsolutePath",
+        "absolute_path",
+        "FilePath",
         "file_path",
         "CommandLine",
+        "command_line",
         "command",
+        "cmd",
+        "script",
     ):
         val = args.get(key)
         if isinstance(val, str) and val.strip():
@@ -152,10 +171,28 @@ def extract_tool_content(tool_call: dict[str, Any]) -> str:
     if not isinstance(args, dict):
         return ""
     parts: list[str] = []
-    for key in ("Content", "content", "Replacement", "replacement", "CodeContent", "new_str"):
+    for key in (
+        "Content",
+        "content",
+        "Replacement",
+        "replacement",
+        "CodeContent",
+        "code_content",
+        "new_str",
+        "NewString",
+    ):
         val = args.get(key)
         if isinstance(val, str) and val:
             parts.append(val)
+    for chunks_key in ("ReplacementChunks", "replacement_chunks"):
+        chunks = args.get(chunks_key)
+        if isinstance(chunks, list):
+            for chunk in chunks:
+                if isinstance(chunk, dict):
+                    for ck in ("ReplacementContent", "replacement_content", "Replacement"):
+                        cval = chunk.get(ck)
+                        if isinstance(cval, str) and cval:
+                            parts.append(cval)
     return "\n".join(parts)
 
 

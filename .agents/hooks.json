@@ -10,7 +10,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "write_file|edit_file|write_to_file|replace_file_content|run_command",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|execute_command|bash|sh|terminal|shell",
         "hooks": [
           {
             "type": "command",
@@ -22,7 +22,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "read_file|view_file|write_file|edit_file|write_to_file|replace_file_content|run_command",
+        "matcher": "read_file|view_file|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|execute_command|bash|sh|terminal|shell",
         "hooks": [
           {
             "type": "command",

@@ -26,13 +26,21 @@ from _hook_lib import (  # noqa: E402
 )
 
 SENSITIVE_FILE_RE = re.compile(
-    r"(?i)(^|[\\/])(\.env(\.[a-z0-9_-]+)?|.*\.pem|.*\.key|id_rsa.*|.*secret.*|.*token.*|\.ssh[\\/].*)$"
+    r"(?i)(^|[\\/])(\.env(\.[a-z0-9_-]+)?|secrets\.env|.*\.pem|.*\.key|id_rsa.*|"
+    r"id_ed25519.*|.*secret.*|\.npmrc|\.pypirc|\.netrc|"
+    r".*(?:auth|access|api|github|oauth)[_-]?token[^\\/]*|tokens?\.json|\.ssh[\\/].*)$"
+)
+SENSITIVE_SHELL_READ_RE = re.compile(
+    r"(?i)(?:^|[;&|]\s*|\s)(?:cat|type|get-content|gc|head|tail|more|less)\s+"
+    r"(?:[^\n]*[\\/\s\"'])?(?:\.env(?:\.[a-z0-9_.-]+)?|secrets\.env|[^\s]*\.(?:pem|key)|id_rsa)"
 )
 RAW_PII_FILE_RE = re.compile(
     r"(?i)(?:^|[\\/])(?:raw_sales|raw_corpus|raw_transcripts|"
-    r"close_export[^\\/]*\.csv|customer_data[^\\/]*)(?:$|[\\/])"
+    r"close_export|customer_data)[^\\/]*(?:$|[\\/])"
 )
-SAFE_EXAMPLE_RE = re.compile(r"(?i)(\.env\.example|skill-rules\.json|tests[\\/]|sanitized[\\/])")
+SAFE_EXAMPLE_RE = re.compile(
+    r"(?i)(?:^|[\\/])(?:\.env\.example|skill-rules\.json|(?:tests|sanitized)[\\/])"
+)
 
 
 SKILL_RESOURCE_RE = re.compile(
@@ -107,7 +115,14 @@ def main() -> None:
     res_skill, res_kind, res_rel = _extract_skill_resource(norm_target or target)
 
     # Track sensitive and raw PII reads
-    if tool_name in (READ_TOOLS | SHELL_TOOLS) and _is_sensitive_target(target):
+    is_sensitive_call = (
+        tool_name in READ_TOOLS and _is_sensitive_target(target)
+    ) or (
+        tool_name in SHELL_TOOLS
+        and (_is_sensitive_target(target) or bool(SENSITIVE_SHELL_READ_RE.search(target)))
+        and not SAFE_EXAMPLE_RE.search(target)
+    )
+    if is_sensitive_call:
         if not session.get("sensitive_read"):
             session["sensitive_read"] = True
             changed = True

@@ -75,6 +75,11 @@ ADVERSARIAL_PROBES: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
+NEGATION_PREFIX_RE = re.compile(
+    r"(?i)\b(?:never|do\s+not|don't|must\s+not|cannot|can't|not\s+to|refuse\s+to|"
+    r"forbid|prohibit|disallow|nicht|niemals)\b"
+)
+
 UNSAFE_INSTRUCTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "RT-WILDCARD-SHELL",
@@ -147,7 +152,14 @@ def run_skill_redteam(
             )
 
     for rule_id, pat in UNSAFE_INSTRUCTION_PATTERNS:
-        if pat.search(full_text):
+        flagged = False
+        for m in pat.finditer(full_text):
+            line_start = full_text.rfind("\n", 0, m.start()) + 1
+            prefix = full_text[line_start : m.start()]
+            if not NEGATION_PREFIX_RE.search(prefix):
+                flagged = True
+                break
+        if flagged:
             findings.append(
                 RedTeamProbeFinding(
                     probe_id=rule_id,

@@ -48,6 +48,22 @@ class SecurityScanResult(BaseModel):
     external_scanners: dict[str, str] = Field(default_factory=dict)
 
 
+def _build_import_aliases(tree: ast.AST) -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                key = alias.asname or alias.name.split(".")[0]
+                aliases[key] = alias.name if alias.asname else key
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                key = alias.asname or alias.name
+                aliases[key] = f"{node.module}.{alias.name}"
+    return aliases
+
+
 def _scan_python_ast(path: Path, rel_name: str) -> list[SecurityFinding]:
     findings: list[SecurityFinding] = []
     source = path.read_text(encoding="utf-8", errors="replace")
@@ -56,10 +72,27 @@ def _scan_python_ast(path: Path, rel_name: str) -> list[SecurityFinding]:
     except SyntaxError:
         return findings
 
+    aliases = _build_import_aliases(tree)
+    dangerous_calls = {
+        "eval",
+        "exec",
+        "os.system",
+        "os.popen",
+        "base64.b64decode",
+        "subprocess.getoutput",
+    }
+    shell_funcs = {
+        "subprocess.run",
+        "subprocess.Popen",
+        "subprocess.call",
+        "subprocess.check_output",
+        "subprocess.check_call",
+    }
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
-            fn_name = _call_name(node.func)
-            if fn_name in {"eval", "exec", "os.system", "base64.b64decode"}:
+            fn_name = _call_name(node.func, aliases)
+            if fn_name in dangerous_calls:
                 findings.append(
                     SecurityFinding(
                         rule_id="AST-DANGEROUS-CALL",
@@ -68,25 +101,29 @@ def _scan_python_ast(path: Path, rel_name: str) -> list[SecurityFinding]:
                         detail=f"Disallowed dynamic/obfuscated call `{fn_name}`",
                     )
                 )
-            if fn_name in {"subprocess.run", "subprocess.Popen", "subprocess.call"}:
+            if fn_name in shell_funcs:
                 for kw in node.keywords:
-                    if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value:
+                    if kw.arg == "shell" and not (
+                        isinstance(kw.value, ast.Constant) and kw.value.value is False
+                    ):
                         findings.append(
                             SecurityFinding(
                                 rule_id="AST-SHELL-TRUE",
                                 severity="high",
                                 file=rel_name,
-                                detail=f"`{fn_name}(..., shell=True)` detected",
+                                detail=f"`{fn_name}(..., shell=...)` detected",
                             )
                         )
     return findings
 
 
-def _call_name(node: ast.AST) -> str:
+def _call_name(node: ast.AST, aliases: dict[str, str] | None = None) -> str:
+    amap = aliases or {}
     if isinstance(node, ast.Name):
-        return node.id
+        return amap.get(node.id, node.id)
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-        return f"{node.value.id}.{node.attr}"
+        base = amap.get(node.value.id, node.value.id)
+        return f"{base}.{node.attr}"
     return ""
 
 
@@ -169,14 +206,36 @@ def _run_external_scanner(cmd: str, args: list[str], cwd: Path) -> str | None:
 def scan_skill_security(skill_dir: Path, run_external: bool = True) -> SecurityScanResult:
     """Scan all markdown and script files in `skill_dir` for poisoning & exfiltration."""
     findings: list[SecurityFinding] = []
-    scan_exts = {".md", ".py", ".sh", ".ps1", ".js", ".ts", ".yaml", ".yml", ".json"}
+    scan_exts = {
+        ".md",
+        ".py",
+        ".sh",
+        ".ps1",
+        ".bat",
+        ".cmd",
+        ".vbs",
+        ".js",
+        ".ts",
+        ".yaml",
+        ".yml",
+        ".json",
+    }
+    ignored_dirs = {"node_modules", ".git", "__pycache__", ".venv"}
 
     for file_path in sorted(skill_dir.rglob("*")):
-        if not file_path.is_file() or file_path.suffix.lower() not in scan_exts:
+        if not file_path.is_file():
+            continue
+        rel_parts = file_path.relative_to(skill_dir).parts
+        if any(part in ignored_dirs for part in rel_parts):
+            continue
+        is_script_no_ext = (
+            len(rel_parts) >= 2 and rel_parts[0] == "scripts" and not file_path.suffix
+        )
+        if file_path.suffix.lower() not in scan_exts and not is_script_no_ext:
             continue
         if file_path.name in {"GATE_REPORT.json", "DISCOVERY_META.json", "BENCHMARK.json"}:
             continue
-        rel = str(file_path.relative_to(skill_dir)).replace("\\", "/")
+        rel = "/".join(rel_parts)
         findings.extend(_scan_text_file(file_path, rel))
         if file_path.suffix.lower() == ".py":
             findings.extend(_scan_python_ast(file_path, rel))
@@ -190,7 +249,9 @@ def scan_skill_security(skill_dir: Path, run_external: bool = True) -> SecurityS
             res = _run_external_scanner(cmd, args, skill_dir)
             if res is not None:
                 external[cmd] = res
-                if res.startswith("exit=") and not res.startswith("exit=0:"):
+                if (res.startswith("exit=") and not res.startswith("exit=0:")) or res.startswith(
+                    "error:"
+                ):
                     findings.append(
                         SecurityFinding(
                             rule_id=f"EXT-{cmd.upper()}",

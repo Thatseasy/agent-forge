@@ -16,9 +16,9 @@
 | D-01 | P0 | FIXED (Sektion 2) | `src/forge/units/manager.py:487,497-500` | `shutil.rmtree(dest_dir)` löscht `udir` bei `dest_dir == udir` | Sektion 2 |
 | D-02 | P0 | FIXED (Sektion 2) | `src/forge/units/manager.py:187,464` & `models.py:34` | Ungeprüftes `manifest.corpus_dir` umgeht Sanitization-Check | Sektion 2 |
 | D-03 | P0 | FIXED (Sektion 2) | `src/forge/sync/lockfile.py:308,316-320` | `rollback()` ohne Containment-/Overlap-Check vor `rmtree`/`copytree` | Sektion 2 |
-| D-04 | P0 | CONFIRMED | `src/forge/refine/autopatch.py:19-24,58-61,97-108` | Unvollständige `PROTECTED_PATH_PREFIXES` + Repo-Escape via `ValueError`-Fallback | Sektion 3 |
-| D-05 | P0 | CONFIRMED | `.agents/hooks/_hook_lib.py:111-125,187-200` | `normalize_rel_path` lässt relative `..`-Pfade unaufgelöst (`forbidden_paths`-Bypass) | Sektion 3 |
-| D-06 | P0 | CONFIRMED | `src/forge/gate/security.py:59-90,172-175` | AST-Import-Alias-/kwargs-Bypass + `.bat`/`.cmd` in `scripts/` übersprungen | Sektion 3 |
+| D-04 | P0 | FIXED (Sektion 3) | `src/forge/refine/autopatch.py:19-24,58-61,97-108` | Unvollständige `PROTECTED_PATH_PREFIXES` + Repo-Escape via `ValueError`-Fallback | Sektion 3 |
+| D-05 | P0 | FIXED (Sektion 3) | `.agents/hooks/_hook_lib.py:111-125,187-200` | `normalize_rel_path` lässt relative `..`-Pfade unaufgelöst (`forbidden_paths`-Bypass) | Sektion 3 |
+| D-06 | P0 | FIXED (Sektion 3) | `src/forge/gate/security.py:59-90,172-175` | AST-Import-Alias-/kwargs-Bypass + `.bat`/`.cmd` in `scripts/` übersprungen | Sektion 3 |
 | D-07 | P0 | CONFIRMED | `src/forge/benchmark/runner.py:113-125` | `git add -N -- *.py` / `git diff -- *.py` ignoriert Nicht-Python-Dateien | Sektion 5 |
 | D-08 | P0 | CONFIRMED | `src/forge/benchmark/grader.py:31-44,89-110` | `_build_pytest_cmd` überschreibt Nicht-`pytest` + Stage 1 erzwingt `ruff`/`mypy`/`bandit` | Sektion 5 |
 | D-09 | P0 | CONFIRMED | `src/forge/benchmark/adapters.py:248-259,591-607` | `DockerRunnerAdapter` & `DirectApiRunnerAdapter` blockieren Nicht-Python-Verifier | Sektion 5 |
@@ -26,9 +26,9 @@
 | D-11 | P0 | CONFIRMED | `src/forge/cli.py:747-773` & `mcp_server.py:360-375` | Fehlendes `--names-file` bei `sanitize` wird still ignoriert (PII-Leak) | Sektion 6 |
 | D-12 | P1 | FIXED (Sektion 2) | `src/forge/units/manager.py:114-125` & `paths.py:116` | Tresor-Kollision `units/` vs. `library/units/` im `AGENT_FORGE_HOME` | Sektion 2 |
 | D-13 | P1 | FIXED (Sektion 2) | `src/forge/sync/workspace.py:118-131,164-170` | Fehlendes `resolved_target == config.root` & `skills`-Traversal + Symlink-Checks | Sektion 2 |
-| D-14 | P1 | CONFIRMED | `src/forge/doctor.py:222-226,290-307` & `global_hooks.json:10,20,32` | `global_hooks.json` zeigt im Wheel auf fehlendes `src/forge/hooks_global/`; `doctor` meldet `valid=True` | Sektion 3 |
-| D-15 | P1 | CONFIRMED | `src/forge/gate/redteam.py:84-86,149-158` | `RT-BYPASS-GUARD` blockt defensive Formulierungen (*"Never bypass security"*) | Sektion 3 |
-| D-16 | P1 | CONFIRMED | `.agents/hooks/pre_tool_guard.py` vs `hooks_global/guard.py` | Bidirektionale Paritätsdrift, `.*token.*` False-Positive & fehlende `127.0.0.1`-Ausnahme | Sektion 3 |
+| D-14 | P1 | FIXED (Sektion 3) | `src/forge/doctor.py:222-226,290-307` & `global_hooks.json:10,20,32` | `global_hooks.json` zeigt im Wheel auf fehlendes `src/forge/hooks_global/`; `doctor` meldet `valid=True` | Sektion 3 |
+| D-15 | P1 | FIXED (Sektion 3) | `src/forge/gate/redteam.py:84-86,149-158` | `RT-BYPASS-GUARD` blockt defensive Formulierungen (*"Never bypass security"*) | Sektion 3 |
+| D-16 | P1 | FIXED (Sektion 3) | `.agents/hooks/pre_tool_guard.py` vs `hooks_global/guard.py` | Bidirektionale Paritätsdrift, `.*token.*` False-Positive & fehlende `127.0.0.1`-Ausnahme | Sektion 3 |
 | D-17 | P1 | CONFIRMED | `runner.py`, `grader.py`, `adapters.py`, `ablation.py`, `qa/explorer.py` | 30 `subprocess.run`-Aufrufe ohne explizites `stdin=DEVNULL` / `timeout`, Worktree-/Browser-Leaks | Sektion 4 |
 | D-18 | P1 | CONFIRMED | `src/forge/cli.py` & `src/forge/mcp_server.py` | `gate`/`setup`/`sync` Datei-vs-Ordner-Lücken, fehlendes `__main__.py`, fehlendes UTF-8-`reconfigure()` | Sektion 6 |
 
@@ -50,7 +50,7 @@
 - [x] Fixes für D-01, D-02, D-03, D-12, D-13 + Migration aller 7 Module auf `fs_safe` (`BASELINE_FS_CALLS = {}`)
 
 ### Sektion 3 — Einheitliche Security- & Hook-Engine
-- [ ] Fixes für D-04 (`autopatch.py`), D-05 (`_hook_lib.py`), D-06 (`security.py`), D-14 (Wheel-`global_hooks.json`), D-15 (`redteam.py`), D-16 (Hook-Parität & Loopback/Token-Escape-Hatch)
+- [x] Fixes für D-04 (`autopatch.py`), D-05 (`_hook_lib.py`), D-06 (`security.py`), D-14 (Wheel-`global_hooks.json`), D-15 (`redteam.py`), D-16 (Hook-Parität & Loopback/Token-Escape-Hatch)
 
 ### Sektion 4 — Subprocess-Hygiene, Hang-Freiheit & Ressourcen-Cleanup
 - [ ] Zentraler Subprocess-Helper (`stdin=DEVNULL`, `timeout`, sicheres Error-Handling) + Migration aller 15 Dateien (`BASELINE_SUBPROCESS_VIOLATIONS = {}`)
@@ -84,3 +84,4 @@
 ## Sprint Review Log
 - **Sektion 1 (2026-12-08):** `uv run python scripts/verify_sprint.py` -> `[PASS] ruff (0.14s)`, `[PASS] mypy (3.38s)`, `[PASS] bandit (1.20s)`, `[PASS] plugin_validate (2.62s)`, `[PASS] pytest (135.97s)`. Alle 12 P0/P1-Stichproben bestätigt (`D-01`..`D-18`), AST-Baselines in `tests/test_invariants.py` verankert, keine Änderungen an `src/forge/` oder `.agents/hooks/`.
 - **Sektion 2 (2026-12-08):** `src/forge/fs_safe.py` + `tests/test_fs_safe.py` (7 Tests) angelegt; `D-01`, `D-02`, `D-03`, `D-12`, `D-13` sowie `config.py` / `cloud.py` gehärtet; alle 7 FS-Module migriert und `BASELINE_FS_CALLS` auf `{}` reduziert. `uv run python scripts/verify_sprint.py` -> `[PASS] ruff (0.09s)`, `[PASS] mypy (3.25s)`, `[PASS] bandit (1.17s)`, `[PASS] plugin_validate (2.27s)`, `[PASS] pytest (122.61s)`.
+- **Sektion 3 (2026-12-08):** `D-04`, `D-05`, `D-06`, `D-14`, `D-15`, `D-16` behoben + `tests/test_security_hardening.py` (6 Tests) & Manifest-Paritäts-Checks in `tests/test_invariants.py`. `uv run python scripts/verify_sprint.py` -> `[PASS] ruff (0.17s)`, `[PASS] mypy (4.63s)`, `[PASS] bandit (2.09s)`, `[PASS] plugin_validate (4.56s)`, `[PASS] pytest (232.47s)`. Fresh-Eyes Review: `PASS` (`hooks_global/` 100 % stdlib-only, 7/7 Hook-/Manifest-Paare Byte-identisch).

@@ -288,10 +288,35 @@ def validate_plugin_hooks(
                 errors.extend(p_errs)
 
     hooks_global_dir = resolved_root / "src" / "forge" / "hooks_global"
-    if not hooks_global_dir.is_dir() and assets_dir is not None:
+    is_wheel_mode = not hooks_global_dir.is_dir()
+    if is_wheel_mode and assets_dir is not None:
         installed_global_dir = Path(__file__).resolve().parent / "hooks_global"
         if installed_global_dir.is_dir():
             hooks_global_dir = installed_global_dir
+    if is_wheel_mode and isinstance(data, dict):
+        for suite_val in data.values():
+            if not isinstance(suite_val, dict):
+                continue
+            for ev_val in suite_val.values():
+                if not isinstance(ev_val, list):
+                    continue
+                for item in ev_val:
+                    hlist = (
+                        item.get("hooks", [])
+                        if isinstance(item, dict) and "hooks" in item
+                        else [item]
+                    )
+                    for h in hlist:
+                        cmd_str = str(h.get("command") or "") if isinstance(h, dict) else ""
+                        needs_fallback = "hooks_global" in cmd_str or (
+                            root_exists and "forge.hooks_global." not in cmd_str
+                        )
+                        if needs_fallback and "forge.hooks_global." not in cmd_str:
+                            errors.append(
+                                f"{root_hooks_path}: missing wheel module fallback "
+                                "`forge.hooks_global.*` outside checkout."
+                            )
+                            break
     stdlib_only_ok, non_stdlib, stdlib_errs = _inspect_stdlib_only(hooks_global_dir)
     if stdlib_errs:
         errors.extend(stdlib_errs)

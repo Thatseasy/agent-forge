@@ -109,13 +109,19 @@ def test_no_new_subprocess_run_without_timeout_and_stdin() -> None:
 
 
 def test_repo_and_asset_hooks_byte_identical() -> None:
-    """Ensure .agents/hooks/* and src/forge/assets/hooks/* remain byte-identical."""
+    """Ensure repo hooks and manifests match src/forge/assets/ byte-for-byte."""
     repo_hooks = REPO_ROOT / ".agents" / "hooks"
     asset_hooks = SRC_FORGE_DIR / "assets" / "hooks"
     for name in HOOK_FILES:
         repo_bytes = (repo_hooks / name).read_bytes()
         asset_bytes = (asset_hooks / name).read_bytes()
         assert repo_bytes == asset_bytes, f"Hook drift detected for {name}"
+    assert (REPO_ROOT / ".agents" / "hooks.json").read_bytes() == (
+        SRC_FORGE_DIR / "assets" / "hooks.json"
+    ).read_bytes(), "Manifest drift detected for .agents/hooks.json"
+    assert (REPO_ROOT / "hooks.json").read_bytes() == (
+        SRC_FORGE_DIR / "assets" / "global_hooks.json"
+    ).read_bytes(), "Manifest drift detected for hooks.json vs global_hooks.json"
 
 
 def test_sprint_tracking_files_valid_utf8_lf() -> None:

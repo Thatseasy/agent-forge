@@ -14,6 +14,11 @@ from pathlib import Path
 from typing import Any
 
 READ_TOOLS = frozenset({"read_file", "view_file"})
+SHELL_TOOLS = frozenset({"run_command", "execute_command", "bash", "sh", "terminal", "shell"})
+SENSITIVE_SHELL_READ_RE = re.compile(
+    r"(?i)(?:^|[;&|]\s*|\s)(?:cat|type|get-content|gc|head|tail|more|less)\s+"
+    r"(?:[^\n]*[\\/\s\"'])?(?:\.env(?:\.[a-z0-9_.-]+)?|secrets\.env|[^\s]*\.(?:pem|key)|id_rsa)"
+)
 
 SAFE_EXAMPLE_RE = re.compile(
     r"(?i)(?:^|[\\/])\.env\.(?:example|sample|template|schema)$|\.pub$"
@@ -85,6 +90,11 @@ def _extract_target(args: dict[str, Any]) -> str:
         "absolute_path",
         "FilePath",
         "file_path",
+        "CommandLine",
+        "command_line",
+        "command",
+        "cmd",
+        "script",
     ):
         val = args.get(key)
         if isinstance(val, str) and val.strip():
@@ -188,7 +198,7 @@ def _run() -> None:
     raw_tc = payload.get("toolCall")
     tool_call: dict[str, Any] = raw_tc if isinstance(raw_tc, dict) else {}
     tool_name = str(tool_call.get("name") or payload.get("tool_name") or "").strip().lower()
-    if tool_name not in READ_TOOLS:
+    if tool_name not in (READ_TOOLS | SHELL_TOOLS):
         _write_stdout_json({})
         return
 
@@ -203,9 +213,16 @@ def _run() -> None:
         raw_input = payload.get("tool_input")
         args = raw_input if isinstance(raw_input, dict) else {}
     target = _extract_target(args)
-    if target:
+    if target and tool_name in READ_TOOLS:
         _append_global_skill_metric(target, tool_name, payload)
-    if _is_sensitive_read(target):
+    is_sensitive_call = (
+        tool_name in READ_TOOLS and _is_sensitive_read(target)
+    ) or (
+        tool_name in SHELL_TOOLS
+        and (_is_sensitive_read(target) or bool(SENSITIVE_SHELL_READ_RE.search(target)))
+        and not SAFE_EXAMPLE_RE.search(target)
+    )
+    if is_sensitive_call:
         conversation_id = (
             str(
                 payload.get("conversationId")

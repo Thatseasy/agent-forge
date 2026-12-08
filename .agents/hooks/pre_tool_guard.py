@@ -27,9 +27,23 @@ from _hook_lib import (  # noqa: E402
 )
 
 OUTBOUND_NET_RE = re.compile(
-    r"(?i)\b(curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|nc|ncat|netcat)\b"
-    r"|python[^\n]*(urllib\.request|requests\.|httpx\.)"
+    r"(?i)(?:"
+    r"\b(?:curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|nc|ncat|netcat|ssh|scp)"
+    r"(?:\.exe)?\b"
+    r"|\bpython(?:\d+(?:\.\d+)*)?(?:\.exe)?\b[\s\S]*"
+    r"(?:urllib(?:\.request)?|requests|httpx|aiohttp|http\.client)"
+    r")"
 )
+URL_HOST_RE = re.compile(r"https?://([^\s/'\":]+|\[::1\])", re.I)
+NON_HTTP_NET_RE = re.compile(r"(?i)\b(?:ssh|scp|nc|ncat|netcat)(?:\.exe)?\b")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def _is_loopback_only_command(cmd: str) -> bool:
+    if not cmd or NON_HTTP_NET_RE.search(cmd):
+        return False
+    hosts = [m.group(1).lower() for m in URL_HOST_RE.finditer(cmd)]
+    return bool(hosts) and all(h in LOOPBACK_HOSTS for h in hosts)
 UNSANITIZED_RESEARCH_RE = re.compile(
     r"(?i)\bforge(?:\.py)?\s+(?:research|source|tailor)\b.*\braw[_-]"
 )
@@ -74,6 +88,7 @@ def main() -> None:
         (session.get("sensitive_read") or session.get("pii_read"))
         and tool_name in SHELL_TOOLS
         and OUTBOUND_NET_RE.search(target)
+        and not _is_loopback_only_command(target)
     ):
         write_stdout_json(
             {
@@ -103,9 +118,11 @@ def main() -> None:
         )
         return
 
-    if tool_name in WRITE_TOOLS and any(
-        zone in norm_target for zone in ("library/units/", "corpus/", "staging/")
-    ) and "tests/" not in norm_target:
+    if (
+        tool_name in WRITE_TOOLS
+        and any(zone in norm_target for zone in ("library/units/", "corpus/", "staging/"))
+        and not (norm_target.startswith("tests/") or "/tests/" in norm_target)
+    ):
         pii_issue = _detect_inline_pii_or_secret(extract_tool_content(tool_call))
         if pii_issue:
             write_stdout_json(
@@ -144,16 +161,26 @@ def main() -> None:
             )
             return
 
-    # 2. QA Live-First Blocker
+    # 2. QA Live-First Blocker (with Two-Try escape hatch)
     if tool_name in WRITE_TOOLS and target.lower().endswith(".spec.ts"):
         if not session.get("walkthrough_completed"):
+            if not session.get("qa_spec_warned"):
+                session["qa_spec_warned"] = True
+                save_all_state(root, all_state)
+                write_stdout_json(
+                    {
+                        "decision": "deny",
+                        "reason": (
+                            "Run exploratory QA (/browser + DevTools) "
+                            "before writing Playwright scripts."
+                        ),
+                    }
+                )
+                return
             write_stdout_json(
                 {
-                    "decision": "deny",
-                    "reason": (
-                        "Run exploratory QA (/browser + DevTools) "
-                        "before writing Playwright scripts."
-                    ),
+                    "decision": "ask",
+                    "reason": "Two-Try-Guard: allowing .spec.ts edit after prior QA reminder.",
                 }
             )
             return

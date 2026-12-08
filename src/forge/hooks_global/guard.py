@@ -27,10 +27,20 @@ OUTBOUND_NET_RE = re.compile(
     r"(?i)(?:"
     r"\b(?:curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm|nc|ncat|netcat|ssh|scp)"
     r"(?:\.exe)?\b"
-    r"|\bpython(?:\d+(?:\.\d+)*)?(?:\.exe)?\b[^\n]*"
+    r"|\bpython(?:\d+(?:\.\d+)*)?(?:\.exe)?\b[\s\S]*"
     r"(?:urllib(?:\.request)?|requests|httpx|aiohttp|http\.client)"
     r")"
 )
+URL_HOST_RE = re.compile(r"https?://([^\s/'\":]+|\[::1\])", re.I)
+NON_HTTP_NET_RE = re.compile(r"(?i)\b(?:ssh|scp|nc|ncat|netcat)(?:\.exe)?\b")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def _is_loopback_only_command(cmd: str) -> bool:
+    if not cmd or NON_HTTP_NET_RE.search(cmd):
+        return False
+    hosts = [m.group(1).lower() for m in URL_HOST_RE.finditer(cmd)]
+    return bool(hosts) and all(h in LOOPBACK_HOSTS for h in hosts)
 
 SAFE_EXAMPLE_RE = re.compile(
     r"(?i)(?:^|[\\/])\.env\.(?:example|sample|template|schema)$|\.pub$"
@@ -247,7 +257,12 @@ def _evaluate(payload: dict[str, Any]) -> dict[str, Any]:
     if tool_name in SHELL_TOOLS:
         cmd = _extract_command(args)
         session = _load_session_state(conversation_id)
-        if session.get("sensitive_read") and cmd and OUTBOUND_NET_RE.search(cmd):
+        if (
+            session.get("sensitive_read")
+            and cmd
+            and OUTBOUND_NET_RE.search(cmd)
+            and not _is_loopback_only_command(cmd)
+        ):
             return {
                 "decision": "deny",
                 "reason": (
