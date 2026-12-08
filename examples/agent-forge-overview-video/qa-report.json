@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "passed",
+  "projectDir": "C:/Dev/agent-forge/examples/agent-forge-overview-video",
+  "fps": 30,
+  "totalFrames": 2190,
+  "totalDurationSec": 73,
+  "checks": {
+    "fileExistence": {
+      "status": "passed",
+      "files": [
+        "design-tokens.json",
+        "storyboard.json",
+        "audio-timestamps.json",
+        "index.html"
+      ]
+    },
+    "encodingUtf8NoBomLf": {
+      "status": "passed"
+    },
+    "jsonContracts": {
+      "status": "passed",
+      "scenes": 6
+    },
+    "audioStoryboardSync": {
+      "status": "passed",
+      "totalFrames": 2190
+    },
+    "zeroMissingAssets": {
+      "status": "passed",
+      "externalRefs": 0
+    },
+    "zeroHardcodedSecrets": {
+      "status": "passed",
+      "hits": 0
+    }
+  }
+}

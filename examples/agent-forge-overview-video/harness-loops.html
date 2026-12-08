@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Selbstbauende Harnesses &amp; Loops in Agent-Forge — Editorial Paper</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover { border-color: #DCDAD4; }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline { background-color: var(--hl-amber-bg); }
+
+    .title-block { text-align: center; margin-bottom: 22px; }
+    .title-block h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge { background: var(--hl-amber-stroke); }
+    .subtitle {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.35s ease;
+    }
+    .is-active .icon-stage { border-color: var(--hl-amber-stroke); }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num { background: var(--hl-amber-stroke); }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .tech-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+    }
+    .is-active .tech-note { border-left-color: var(--hl-amber-stroke); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      margin-bottom: 14px;
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td { background-color: var(--hl-amber-bg); }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main { font-size: 15.5px; font-weight: 700; font-style: italic; }
+
+    /* Animierte Icons */
+    .is-active .anim-pulse, .icon-stage:hover .anim-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    .is-active .anim-spin, .icon-stage:hover .anim-spin { animation: spin 4s linear infinite; transform-origin: 90px 58px; }
+    .is-active .anim-slide, .icon-stage:hover .anim-slide { animation: slide 2.4s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { fill: #FFFFFF; } 50% { fill: #FEF08A; } }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes slide { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(26px); } }
+
+    .dock-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+    .cap-tag { font-family: var(--mono); font-size: 10.5px; background: var(--hl-amber-stroke); color: #FFFFFF; padding: 2px 7px; border-radius: 2px; white-space: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-play { background: var(--hl-amber-bg); color: #111111; border: none; padding: 5px 13px; font-weight: 700; border-radius: 3px; cursor: pointer; font-size: 12px; min-width: 98px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .step-pill { background: #262626; color: #D4D4D4; border: 1px solid #404040; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+    .step-pill.active { background: var(--hl-amber-bg); color: #111111; border-color: var(--hl-amber-stroke); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · HARNESS &amp; LOOP ENGINEERING</span>
+      <span>FÜR AI-FRONTIER BUILDER · KLICKE AUF JEDEN ABSCHNITT</span>
+    </div>
+
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>Selbstbauende <span class="title-badge">Harnesses</span> &amp; Loops</h1>
+      <div class="subtitle">Wie Agent-Forge Agenten-Umgebungen generiert, gegen Held-out Evals misst und selbst erhält — ohne den Python-Kern zu mutieren</div>
+      <div class="abstract">
+        <strong>Abstract:</strong> An der AI-Frontier verschiebt sich die Arbeit vom manuellen Prompt-Schreiben hin zum Design geschlossener Feedback-Loops. <code>agent-forge</code> trennt dabei strikt zwischen dem <strong>eingefrorenen Python-Kern</strong> (<code>src/forge/</code>) und dem <strong>evolvierbaren Harness</strong> (Skills, Hooks, Units, Playbooks, Evals). Der Mensch definiert die Prüfungsfragen (<code>evals/held-out/</code>) und Sicherheitsgrenzen — der Loop baut, misst, patcht und versiegelt den Harness.
+      </div>
+    </section>
+
+    <div class="chapter-divider">Die 4 Mechanismen hinter Harness-Bau &amp; Selbst-Erhalt</div>
+
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Harness Assembly Icon">
+          <rect x="20" y="22" width="42" height="24" rx="3" fill="#F7F6F3" stroke="#111111" />
+          <text x="41" y="37" text-anchor="middle" font-family="monospace" font-size="8">UNIT</text>
+          <rect x="20" y="62" width="42" height="24" rx="3" fill="#F7F6F3" stroke="#111111" />
+          <text x="41" y="77" text-anchor="middle" font-family="monospace" font-size="8">STACK</text>
+          <path d="M 64 34 L 98 56 M 64 74 L 98 56" stroke="#111111" stroke-width="1.4" />
+          <rect class="anim-pulse" x="100" y="32" width="62" height="48" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.6" />
+          <text x="131" y="53" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="700">HARNESS</text>
+          <text x="131" y="67" text-anchor="middle" font-family="monospace" font-size="7.5">AGENTS+HOOKS</text>
+        </svg>
+        <div class="icon-label">setup + unit sync</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Harnesses deterministisch bauen (<code>setup</code>, <code>unit init</code>, <code>tailor</code>)</div>
+        <p class="body-txt">
+          Statt in jedem Repo bei Null anzufangen, erkennt <code>agent-forge setup</code> den Stack, generiert <code>AGENTS.md</code>, ADRs und opt-in Hooks (<code>.agents/hooks.json</code>). Über <span class="hl-inline"><strong>Units &amp; <code>tailor</code></strong></span> werden domänenspezifische Skill-Teams inkl. Playbooks und Eval-Suites passgenau zusammengesetzt.
+        </p>
+        <div class="tech-note">CLI: forge setup --target . | forge unit sync &lt;domain&gt; --target .</div>
+      </div>
+    </section>
+
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Closed Loop Icon">
+          <circle class="anim-spin" cx="90" cy="58" r="34" fill="none" stroke="#111111" stroke-width="1.6" stroke-dasharray="14 6" />
+          <rect class="anim-pulse" x="62" y="44" width="56" height="28" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <text x="90" y="61" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700">3-ARM</text>
+        </svg>
+        <div class="icon-label">bench → refine → retro</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Geschlossener Verbesserungs-Loop (<code>bench</code> + <code>refine</code> + <code>retro</code>)</div>
+        <p class="body-txt">
+          Jede Änderung läuft durch die 3-Arm-Ablation (<code>None</code> vs. <code>Old</code> vs. <code>New</code>) auf zurückgehaltenen Aufgaben (<code>evals/held-out/</code>). Schlägt ein Skill fehl, erzeugt <span class="hl-inline"><strong><code>autopatch.py</code> &amp; <code>regression_gen.py</code></strong></span> einen gezielten Patch — und <code>retro --team</code> hält Team-Synergien fest.
+        </p>
+        <div class="tech-note">Modules: benchmark/ablation.py | refine/autopatch.py | refine/metadata_opt.py</div>
+      </div>
+    </section>
+
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Prune and Scale Icon">
+          <rect x="24" y="30" width="46" height="56" rx="3" fill="#F7F6F3" stroke="#111111" />
+          <line x1="32" y1="44" x2="62" y2="44" stroke="#DC2626" stroke-width="2" />
+          <line x1="32" y1="56" x2="62" y2="56" stroke="#111111" stroke-width="1.5" />
+          <line x1="32" y1="68" x2="62" y2="68" stroke="#111111" stroke-width="1.5" />
+          <g class="anim-slide">
+            <rect x="86" y="42" width="48" height="32" rx="4" fill="#FEF08A" stroke="#D97706" stroke-width="1.5" />
+            <text x="110" y="61" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700">PRUNE</text>
+          </g>
+        </svg>
+        <div class="icon-label">prune + scale_check</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Selbst-Erhalt gegen Context-Bloat (<code>prune</code> &amp; <code>scale_check</code>)</div>
+        <p class="body-txt">
+          Harnesses veralten, wenn tote Regeln den Kontext verstopfen. <code>usage_audit.py</code> misst reale Aktivierungen, <span class="hl-inline"><strong><code>pruner.py</code> archiviert ungenutzte Skills</strong></span>, und <code>scale_check.py</code> überwacht Token-Budgets sowie Hook-Latenz.
+        </p>
+        <div class="tech-note">CLI: forge prune --apply | forge doctor --hooks --scale</div>
+      </div>
+    </section>
+
+    <section id="sec-4" class="station-card hl-zone" data-step="4">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Frozen Core Guardrail Icon">
+          <rect x="26" y="24" width="54" height="68" rx="4" fill="#111111" />
+          <text x="53" y="54" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#FFFFFF">CORE</text>
+          <text x="53" y="68" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#A3A3A3">FROZEN</text>
+          <rect class="anim-pulse" x="98" y="24" width="56" height="68" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.6" />
+          <text x="126" y="54" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700">HARNESS</text>
+          <text x="126" y="68" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#059669">SHA-256</text>
+        </svg>
+        <div class="icon-label">gate --strict + lock</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">04</span> Bewusste Grenze: Kern eingefroren, Harness versiegelt</div>
+        <p class="body-txt">
+          <code>agent-forge</code> mutiert niemals eigenmächtig ihren eigenen Python-Quellcode (<code>src/forge/</code>). Jede Harness-Änderung muss durch <span class="hl-inline"><strong><code>gate --strict</code> (Security + Redteam + Dedup)</strong></span> und wird in <code>skills-lock.json</code> mit SHA-256 + Rollback-Möglichkeit gepinnt.
+        </p>
+        <div class="tech-note">CLI: forge gate --strict | forge lock --update | forge lock --verify</div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Architektur-Entscheidung &amp; Loop-Vertrag</div>
+
+    <div class="two-col">
+      <section id="sec-5" class="hl-zone" data-step="5">
+        <div class="sec-head"><span class="sec-num">A</span> Was der Loop ändert vs. was fix bleibt</div>
+        <table class="paper-table">
+          <thead><tr><th>Artefakt</th><th>Wer ändert es?</th><th>Prüfung</th></tr></thead>
+          <tbody>
+            <tr class="t-row"><td><code>src/forge/*.py</code></td><td>Mensch / CI</td><td><code>pytest</code>, <code>ruff</code>, <code>mypy</code>, <code>bandit</code></td></tr>
+            <tr class="t-row"><td><code>evals/held-out/</code></td><td>Mensch (Exam)</td><td>Vom Editor isoliert</td></tr>
+            <tr class="t-row"><td><code>skills/</code>, <code>hooks/</code>, <code>PLAYBOOK.md</code></td><td>Loop (<code>refine</code>/<code>retro</code>)</td><td><code>gate --strict</code> + <code>bench</code> + SHA-256</td></tr>
+          </tbody>
+        </table>
+        <div class="takeaway-box">
+          <div class="takeaway-kicker">Frontier Takeaway</div>
+          <div class="takeaway-main">„Der Mensch schreibt das Examen und hält den Kern stabil — der Loop schreibt und pflegt den Harness.“</div>
+        </div>
+      </section>
+
+      <section id="sec-6" class="hl-zone" data-step="6">
+        <div class="sec-head"><span class="sec-num">B</span> Algorithmus 1: Selbst-Erhalt-Zyklus</div>
+        <div class="algo-box">
+          <div class="algo-title">Ein kompletter Harness-Loop</div>
+          1. <strong>Discover &amp; Setup:</strong> Stack erkennen, Harness ausrollen.<br/>
+          2. <strong>Gate:</strong> 0-USD Security, Redteam &amp; TF-IDF-Dedup.<br/>
+          3. <strong>Bench:</strong> 3-Arm-Ablation gegen <code>evals/held-out/</code>.<br/>
+          4. <strong>Refine / Prune:</strong> Autopatch + Ballast archivieren.<br/>
+          5. <strong>QA &amp; Lock:</strong> Live-DOM-Check + SHA-256-Siegel.<br/>
+          6. <strong>Trigger:</strong> Wiederkehrend via CI (<code>.github/workflows/</code>).
+        </div>
+      </section>
+    </div>
+  </article>
+
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">Wie agent-forge Harnesses baut und sich selbst über geschlossene Loops erhält.</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { label: "Idee", sec: "sec-0", tag: "ÜBERBLICK", text: "Trennung von eingefrorenem Python-Kern und evolvierbarem Harness.", duration: 7500, table: false },
+      { label: "01 Harness-Bau", sec: "sec-1", tag: "01 · SETUP & UNITS", text: "setup & unit sync bauen AGENTS.md, Hooks, Skills und Playbooks.", duration: 8000, table: false },
+      { label: "02 Loop", sec: "sec-2", tag: "02 · BENCH & REFINE", text: "3-Arm-Ablation auf Held-out Evals + Autopatch + Team-Retro.", duration: 8500, table: false },
+      { label: "03 Selbst-Erhalt", sec: "sec-3", tag: "03 · PRUNE & SCALE", text: "Ungenutzte Skills werden archiviert; Token-Budgets bleiben schlank.", duration: 8000, table: false },
+      { label: "04 Leitplanken", sec: "sec-4", tag: "04 · FROZEN CORE", text: "src/forge bleibt eingefroren; jede Harness-Änderung wird per SHA-256 gepinnt.", duration: 8500, table: false },
+      { label: "A · Vergleich", sec: "sec-5", tag: "VERTRAG", text: "Der Mensch schreibt das Examen (held-out), der Loop pflegt den Harness.", duration: 8000, table: true },
+      { label: "B · Zyklus", sec: "sec-6", tag: "ALGORITHMUS", text: "Discover → Gate → Bench → Refine/Prune → QA & Lock → CI-Trigger.", duration: 8000, table: false }
+    ];
+    let current = 0, playing = false, timer = null;
+    const pills = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+
+    STEPS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "step-pill";
+      b.textContent = s.label;
+      b.onclick = () => { stop(); apply(i, true); };
+      pills.appendChild(b);
+    });
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.onclick = () => { stop(); apply(Number(el.dataset.step), false); };
+    });
+
+    function apply(idx, scroll) {
+      current = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".hl-zone").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === idx));
+      document.querySelectorAll(".t-row").forEach((r) => r.classList.toggle("row-hl", s.table));
+      document.querySelectorAll(".step-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+      if (scroll) document.getElementById(s.sec)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function next() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => { apply((current + 1) % STEPS.length, true); next(); }, STEPS[current].duration);
+    }
+    function stop() { playing = false; clearTimeout(timer); btnPlay.textContent = "▶ Tour starten"; }
+    btnPlay.onclick = () => {
+      if (playing) stop();
+      else { playing = true; btnPlay.textContent = "⏸ Pause"; apply(current, true); next(); }
+    };
+    apply(0, false);
+  </script>
+</body>
+</html>

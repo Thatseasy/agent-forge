@@ -1,14 +1,14 @@
 ---
 name: editorial-paper-video-storyboard
-description: Plan editorial/academic-paper video storyboards, 2-column paper zones, camera zoom targets, and voiceover scripts into storyboard.json.
+description: Audit target repo processes, enforce plain-language copy with concrete examples, and freeze a 1-page IEEE storyboard.json contract.
 ---
 
-# Editorial Paper Video Storyboard
+# Editorial Paper Video Storyboard (v2.0.0)
 
 ## When to Use
-Use at Stage 1 of the editorial-paper-video harness to turn a paper, notes, or topic into a frozen `storyboard.json` contract.
+Use at Stage 1 in any target repository to inventory its real capabilities and produce a frozen `storyboard.json` + `design-tokens.json`.
 
 ## Rules
-1. **Contract-First:** Output `storyboard.json` with explicit `scene_id`, `layout_zone` (`header`, `abstract`, `fig_1`, `algorithm`, `fig_2`, `table`, `takeaway`), `camera_rect`, `voiceover_text`, and `estimated_sec`.
-2. **Editorial Density:** Keep each scene focused on one claim or figure; avoid walls of text.
-3. **No Hardcoded Frames:** Leave final frame counts to `audio-timestamps.json` once TTS runs.
+1. **Process-Coverage-Audit:** Inspect the target repo first. Every core workflow must cover `Trigger -> Execution -> Guard/Error Path -> Output` plus at least 1 concrete numerical or real-world example.
+2. **Plain-Language-Lint:** Use active voice and max 2-3 short sentences per block. Never leave internal jargon (`ablation`, `held-out`, `egress`, `tainted`, `bloat`, `PII`) unexplained; replace it with everyday words or add a 4-word explanation on first use.
+3. **1-Page IEEE Budget:** Fit the whole story onto one balanced 2-column paper canvas (`Abstract`, `Fig. 1` loop, `Section 1-4`, `Algorithm 1`, `Table 1-2`, `Fig. 2` step-chart, `Fig. 3` history, `Takeaway`).

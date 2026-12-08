@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0.0",
+  "fps": 30,
+  "provider": "estimated-tts-sync",
+  "totalDurationSec": 73,
+  "totalFrames": 2190,
+  "scenes": [
+    {
+      "sceneId": "scene-1",
+      "startSec": 0,
+      "endSec": 12,
+      "durationSec": 12,
+      "startFrame": 0,
+      "endFrame": 360,
+      "frameCount": 360,
+      "segments": [
+        { "startSec": 0.0, "endSec": 6.2, "text": "The Agent-Forge Harness enables zero-clone skill engineering via uvx and a 5-tool Slim-MCP server." },
+        { "startSec": 6.2, "endSec": 12.0, "text": "Its three-layer architecture isolates package assets, user secrets, and target repositories." }
+      ]
+    },
+    {
+      "sceneId": "scene-2",
+      "startSec": 12,
+      "endSec": 24,
+      "durationSec": 12,
+      "startFrame": 360,
+      "endFrame": 720,
+      "frameCount": 360,
+      "segments": [
+        { "startSec": 12.0, "endSec": 17.5, "text": "Discovered skills enter the deterministic Stage-2 Gate." },
+        { "startSec": 17.5, "endSec": 24.0, "text": "Redteam checks, TF-IDF deduplication, and stdlib-only Lethal Trifecta hooks verify safety at zero API cost." }
+      ]
+    },
+    {
+      "sceneId": "scene-3",
+      "startSec": 24,
+      "endSec": 37,
+      "durationSec": 13,
+      "startFrame": 720,
+      "endFrame": 1110,
+      "frameCount": 390,
+      "segments": [
+        { "startSec": 24.0, "endSec": 31.0, "text": "In the Benchmark Arena, three-arm ablation pits bare baselines against skills and specialist units on held-out evals," },
+        { "startSec": 31.0, "endSec": 37.0, "text": "while Cost-Oracle computes ValueScore." }
+      ]
+    },
+    {
+      "sceneId": "scene-4",
+      "startSec": 37,
+      "endSec": 49,
+      "durationSec": 12,
+      "startFrame": 1110,
+      "endFrame": 1470,
+      "frameCount": 360,
+      "segments": [
+        { "startSec": 37.0, "endSec": 42.5, "text": "Self-healing evolution closes the loop." },
+        { "startSec": 42.5, "endSec": 49.0, "text": "Retro analyzes failures, autopatch and metadata_opt refine instructions, regression_gen adds tests, and prune retires stale skills." }
+      ]
+    },
+    {
+      "sceneId": "scene-5",
+      "startSec": 49,
+      "endSec": 61,
+      "durationSec": 12,
+      "startFrame": 1470,
+      "endFrame": 1830,
+      "frameCount": 360,
+      "segments": [
+        { "startSec": 49.0, "endSec": 55.5, "text": "Verification combines dom_audit, freshness checks, Playwright VP9 browser recordings," },
+        { "startSec": 55.5, "endSec": 61.0, "text": "and scale_check to guarantee deterministic quality and bounded latency." }
+      ]
+    },
+    {
+      "sceneId": "scene-6",
+      "startSec": 61,
+      "endSec": 73,
+      "durationSec": 12,
+      "startFrame": 1830,
+      "endFrame": 2190,
+      "frameCount": 360,
+      "segments": [
+        { "startSec": 61.0, "endSec": 67.5, "text": "Specialist units like editorial-paper-video live in agent-forge-units" },
+        { "startSec": 67.5, "endSec": 73.0, "text": "and sync cleanly across repositories with SHA-256 pinning in skills-lock.json." }
+      ]
+    }
+  ]
+}

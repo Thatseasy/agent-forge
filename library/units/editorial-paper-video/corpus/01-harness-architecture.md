@@ -1,19 +1,16 @@
-# Editorial Paper Video Harness Architecture
+# Editorial Paper Video Harness Architecture (v2.0.0)
 
-## Visual Style Spec
-- **Palette:** Monochrome grayscale (`#FFFFFF` canvas, `#F4F4F4` subtle panels, `#111111` ink, inverted black highlight badges).
-- **Typography:** Serif for editorial titles & body, Monospace for algorithm boxes, metrics, and code labels.
-- **Layout:** IEEE/LaTeX-inspired 2-column paper canvas with numbered sections, crisp tables, and vector figures.
-- **Motion:** Dry, precise `ease-out` fades, `stroke-dashoffset` line drawing, step-by-step chart reveals, and camera pans/zooms across the paper board.
+## Reference Style Spec (IEEE Monochrome Motion)
+- **Canvas:** Single quiet 1-page IEEE 2-column paper (`#FFFFFF` paper, `#F4F4F4` subtle fills, `#111111` ink, `#555555` muted text, `#D4D4D4` hairlines). Zero scrollbars or cluttered player docks obstructing the paper.
+- **Typography:** Serif (`Georgia`, `Times New Roman`) for headlines and prose; Monospace (`JetBrains Mono`, `Consolas`) for algorithm boxes, metrics, and node tags. Inverted black highlight badges (`#111111` bg, `#FFFFFF` text) for title emphasis.
+- **Motion Language:** **Zero fade-in/fade-out (`opacity` stays `1`)**. Active nodes invert cleanly (`#FFFFFF` <-> `#111111`). A single central `tick(round)` heartbeat drives the main flowchart, candidate score bars, step-chart progression, version strip, and role matrix simultaneously.
+- **Abstract Highlight:** A subtle light-gray underline/highlight (`#E5E5E5`) steps sentence-by-sentence through the abstract in sync with the round.
 
-## Contracts (Shared Artifacts)
-1. `design-tokens.json`: Colors, font families, 2-column grid metrics, stroke widths.
-2. `storyboard.json`: Scene IDs, text slots, figure specs, camera target rects, estimated durations.
-3. `audio-timestamps.json`: Actual TTS durations per scene/sentence driving Remotion frame counts.
-4. `qa-report.json`: Deterministic pass/fail checks (overflow, overlap, contrast, min-font-size on zoom, sync) + keyframe screenshot paths.
+## Three Quality Processes
+1. **Process-Coverage-Audit:** Inventory the target repository/system first. Every documented workflow must cover `Trigger -> Execution -> Guard/Error Path -> Output` plus at least 1 concrete numerical or real-world example.
+2. **Visual-Motion-Rubric:** No static decoration boxes. Every diagram must show live state change or data movement, include SVG `<title>`/`<desc>`, and honor `@media (prefers-reduced-motion: reduce)`.
+3. **Plain-Language-Lint:** Active voice, max 2-3 short sentences per block, zero unexplained jargon (terms like `ablation`, `held-out`, `egress`, `tainted`, `bloat`, `PII` must be replaced or paired with a 4-word plain explanation).
 
-## 4-Milestone Build Plan
-1. **Contracts & Scaffolding:** Define JSON schemas + initialize Remotion project.
-2. **15s Vertical Prototype:** Render 1 sample paper page (Title + Flowchart + StepChart + TTS) to MP4.
-3. **Deterministic QA-Gate:** Automated keyframe export + DOM/layout/sync checks.
-4. **Orchestrated CLI Loop:** Ingest any topic/paper, fan out workers, run QA gate with max-3-patch self-healing.
+## Contracts & Evaluation
+- `design-tokens.json`, `storyboard.json`, `index.html` (portable self-contained paper), `qa-report.json`.
+- Verified by `evals/suites/editorial-paper-video/` and `evals/held-out/editorial-paper-video/`.

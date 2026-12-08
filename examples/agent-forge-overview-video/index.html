@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wie Agent-Forge funktioniert — Editorial Paper v2</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+
+      /* Semantische Markierungs-Farben */
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+
+      --hl-green-bg: #D1FAE5;
+      --hl-green-stroke: #059669;
+
+      --hl-red-bg: #FEE2E2;
+      --hl-red-stroke: #DC2626;
+
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    /* Markierbare Paper-Zonen: alles immer 100% sichtbar, nur Farbe & Bewegung ändern sich */
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover {
+      border-color: #DCDAD4;
+    }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline {
+      background-color: var(--hl-amber-bg);
+    }
+
+    /* Titelblock */
+    .title-block {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .title-block h1 {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge {
+      background: var(--hl-amber-stroke);
+    }
+    .subtitle {
+      font-style: italic;
+      font-size: 15.5px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    /* Abb. 1: Großer Überblicks-Graph */
+    .overview-box {
+      margin: 20px 0 28px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 4px;
+    }
+    .fig-caption {
+      font-size: 11.5px;
+      line-height: 1.44;
+      color: var(--ink-muted);
+      margin-top: 8px;
+    }
+    .fig-caption strong { color: var(--ink); }
+
+    .svg-node rect {
+      fill: #FFFFFF;
+      stroke: #111111;
+      stroke-width: 1.4;
+      transition: fill 0.35s ease, stroke 0.35s ease, stroke-width 0.35s ease;
+    }
+    .svg-node.node-active rect {
+      fill: var(--hl-amber-bg);
+      stroke: var(--hl-amber-stroke);
+      stroke-width: 2.4;
+    }
+    .svg-node text.n-num {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      fill: #555555;
+    }
+    .svg-node.node-active text.n-num { fill: #92400E; }
+    .svg-node text.n-title {
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 700;
+      fill: #111111;
+    }
+    .svg-node text.n-sub {
+      font-family: var(--sans);
+      font-size: 9.5px;
+      fill: #444444;
+    }
+    .svg-arrow {
+      stroke: #444444;
+      stroke-width: 1.5;
+      fill: none;
+      transition: stroke 0.35s ease, stroke-width 0.35s ease;
+    }
+    .svg-arrow.arrow-active {
+      stroke: var(--hl-amber-stroke);
+      stroke-width: 2.6;
+    }
+
+    /* Kapitel-Sektionen (mehrseitig mit Icon + Editorial-Text) */
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 26px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.35s ease, border-color 0.35s ease;
+    }
+    .is-active .icon-stage {
+      border-color: var(--hl-amber-stroke);
+      background: #FFFFFF;
+    }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num {
+      background: var(--hl-amber-stroke);
+    }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .example-note {
+      font-family: var(--sans);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+      transition: border-color 0.35s ease, background-color 0.35s ease;
+    }
+    .is-active .example-note {
+      border-left-color: var(--hl-amber-stroke);
+      background: #FFFFFF;
+    }
+
+    /* 2-Spalten Paper-Vertiefung (Chart, Algorithmus, Tabellen) */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 16px;
+      align-items: start;
+    }
+    .col { display: flex; flex-direction: column; gap: 16px; }
+
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+
+    .table-label {
+      text-align: center;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td {
+      background-color: var(--hl-amber-bg);
+      transition: background-color 0.35s ease;
+    }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+      transition: background-color 0.35s ease, border-color 0.35s ease;
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main {
+      font-size: 16px;
+      font-weight: 700;
+      font-style: italic;
+    }
+
+    /* ============================================================
+       ANIMIERTE PROZESS-ICONS (laufen sanft wenn .is-active / :hover)
+       ============================================================ */
+    /* 1. Radar */
+    .radar-sweep {
+      transform-origin: 90px 58px;
+    }
+    .is-active .radar-sweep,
+    .icon-stage:hover .radar-sweep {
+      animation: spin 3.2s linear infinite;
+    }
+    .is-active .radar-ping,
+    .icon-stage:hover .radar-ping {
+      animation: pulseColor 1.6s ease-in-out infinite;
+    }
+
+    /* 2. Türsteher (Schlüssel prallt ab, Rezept rutscht durch) */
+    .is-active .gate-key,
+    .icon-stage:hover .gate-key {
+      animation: bounceReject 2.4s ease-in-out infinite;
+    }
+    .is-active .gate-skill,
+    .icon-stage:hover .gate-skill {
+      animation: glidePass 2.4s ease-in-out infinite;
+    }
+
+    /* 3. 3-Arm-Rennen */
+    .is-active .bar-1, .icon-stage:hover .bar-1 { animation: barGrow1 2.6s ease-in-out infinite; }
+    .is-active .bar-2, .icon-stage:hover .bar-2 { animation: barGrow2 2.6s ease-in-out infinite; }
+    .is-active .bar-3, .icon-stage:hover .bar-3 { animation: barGrow3 2.6s ease-in-out infinite; }
+
+    /* 4. Zahnrad & Patch */
+    .cog-wheel { transform-origin: 72px 58px; }
+    .is-active .cog-wheel,
+    .icon-stage:hover .cog-wheel {
+      animation: spin 4s linear infinite;
+    }
+    .is-active .patch-slip,
+    .icon-stage:hover .patch-slip {
+      animation: patchMove 2.4s ease-in-out infinite;
+    }
+
+    /* 5. Live-Browser Cursor & REC */
+    .is-active .qa-cursor,
+    .icon-stage:hover .qa-cursor {
+      animation: cursorMove 2.6s ease-in-out infinite;
+    }
+    .is-active .qa-rec,
+    .icon-stage:hover .qa-rec {
+      animation: recPulse 1.2s ease-in-out infinite;
+    }
+
+    /* 6. Tresor -> Paket -> Projekt */
+    .is-active .sync-packet,
+    .icon-stage:hover .sync-packet {
+      animation: packetTravel 2.4s ease-in-out infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulseColor {
+      0%, 100% { fill: #FFFFFF; stroke: #111111; }
+      50% { fill: #FEF08A; stroke: #D97706; }
+    }
+    @keyframes bounceReject {
+      0%   { transform: translateX(0px); }
+      35%  { transform: translateX(26px); }
+      50%  { transform: translateX(14px); }
+      100% { transform: translateX(0px); }
+    }
+    @keyframes glidePass {
+      0%   { transform: translateX(0px); }
+      50%  { transform: translateX(38px); }
+      100% { transform: translateX(0px); }
+    }
+    @keyframes barGrow1 {
+      0%, 100% { transform: scaleY(0.75); }
+      50% { transform: scaleY(1); }
+    }
+    @keyframes barGrow2 {
+      0%, 100% { transform: scaleY(0.8); }
+      50% { transform: scaleY(1); }
+    }
+    @keyframes barGrow3 {
+      0%, 100% { transform: scaleY(0.82); }
+      50% { transform: scaleY(1.12); }
+    }
+    @keyframes patchMove {
+      0%, 100% { transform: translate(0px, 0px); }
+      50% { transform: translate(18px, -6px); }
+    }
+    @keyframes cursorMove {
+      0%, 100% { transform: translate(0px, 0px); }
+      45% { transform: translate(28px, 14px); }
+      65% { transform: translate(28px, 14px) scale(0.9); }
+    }
+    @keyframes recPulse {
+      0%, 100% { fill: #DC2626; }
+      50% { fill: #FCA5A5; }
+    }
+    @keyframes packetTravel {
+      0%   { transform: translateX(0px); }
+      50%  { transform: translateX(46px); }
+      100% { transform: translateX(0px); }
+    }
+
+    /* Fixierte Steuerleiste unten (immer griffbereit beim Scrollen) */
+    .dock-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+    .cap-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      background: var(--hl-amber-stroke);
+      color: #FFFFFF;
+      padding: 2px 7px;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-play {
+      background: var(--hl-amber-bg);
+      color: #111111;
+      border: none;
+      padding: 5px 13px;
+      font-weight: 700;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 12px;
+      min-width: 98px;
+    }
+    .step-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      flex: 1;
+    }
+    .step-pill {
+      background: #262626;
+      color: #D4D4D4;
+      border: 1px solid #404040;
+      padding: 4px 8px;
+      border-radius: 3px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .step-pill.active {
+      background: var(--hl-amber-bg);
+      color: #111111;
+      border-color: var(--hl-amber-stroke);
+      font-weight: 700;
+    }
+    .scroll-toggle {
+      font-size: 11px;
+      color: #D4D4D4;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · EDITORIAL PAPER v2</span>
+      <span>MEHRSEITIGER PROZESS-GUIDE · KLICKE AUF JEDEN ABSCHNITT ODER STARTE DIE TOUR</span>
+    </div>
+
+    <!-- STEP 0: TITEL & ABSTRACT -->
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>Wie <span class="title-badge">Agent-Forge</span> funktioniert</h1>
+      <div class="subtitle">Vom losen KI-Prompt zum geprüften, sicheren und selbstlernenden Werkzeugkasten</div>
+      <div class="abstract">
+        <strong>Worum es geht:</strong> Wenn eine KI verlässlich arbeiten soll, braucht sie klare Arbeitsanweisungen — wir nennen sie <em>Skills</em> (wie geprüfte Kochrezepte für die KI). Normalerweise schreibt man so ein Rezept einmal auf und hofft, dass nichts kaputt geht. <span class="hl-inline"><strong>Agent-Forge macht daraus eine Qualitäts-Fabrik:</strong></span> Neue Ideen werden gesammelt, von einem Türsteher auf Sicherheit geprüft, im Blindtest gemessen, aus echten Fehlern automatisch verbessert und mit Prüfsiegel in deine Projekte verteilt.
+      </div>
+    </section>
+
+    <!-- ABB. 1: GESAMTÜBERBLICK -->
+    <section class="overview-box">
+      <svg viewBox="0 0 1080 175" width="100%" aria-label="Der 6-Schritte-Kreislauf von Agent-Forge">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#444444" />
+          </marker>
+          <marker id="arr-hl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706" />
+          </marker>
+        </defs>
+
+        <path id="a12" class="svg-arrow" d="M 164 58 L 186 58" marker-end="url(#arr)" />
+        <path id="a23" class="svg-arrow" d="M 342 58 L 364 58" marker-end="url(#arr)" />
+        <path id="a34" class="svg-arrow" d="M 520 58 L 542 58" marker-end="url(#arr)" />
+        <path id="a45" class="svg-arrow" d="M 698 58 L 720 58" marker-end="url(#arr)" />
+        <path id="a56" class="svg-arrow" d="M 876 58 L 898 58" marker-end="url(#arr)" />
+        <path id="aloop" class="svg-arrow" stroke-dasharray="5 4" d="M 798 106 L 798 144 L 264 144 L 264 108" marker-end="url(#arr)" />
+        <rect x="425" y="132" width="230" height="22" rx="3" fill="#FFFFFF" stroke="#D4D2CC" />
+        <text x="540" y="147" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" fill="#444444">
+          Fehler gefunden? → Kleiner Patch &amp; neu prüfen
+        </text>
+
+        <g id="n1" class="svg-node" data-jump="1" style="cursor:pointer">
+          <rect x="10" y="12" width="154" height="92" rx="5" />
+          <text class="n-num" x="22" y="31">01 · DISCOVER</text>
+          <text class="n-title" x="22" y="50">Ideen sammeln</text>
+          <text class="n-sub" x="22" y="68">Rezepte &amp; Tech-Stack</text>
+          <text class="n-sub" x="22" y="82">erkennen (0-USD)</text>
+        </g>
+        <g id="n2" class="svg-node" data-jump="2" style="cursor:pointer">
+          <rect x="188" y="12" width="154" height="92" rx="5" />
+          <text class="n-num" x="200" y="31">02 · GATE</text>
+          <text class="n-title" x="200" y="50">Türsteher</text>
+          <text class="n-sub" x="200" y="68">Blockt Passwörter,</text>
+          <text class="n-sub" x="200" y="82">Schadcode &amp; Doppel</text>
+        </g>
+        <g id="n3" class="svg-node" data-jump="3" style="cursor:pointer">
+          <rect x="366" y="12" width="154" height="92" rx="5" />
+          <text class="n-num" x="378" y="31">03 · BENCH</text>
+          <text class="n-title" x="378" y="50">Blindtest</text>
+          <text class="n-sub" x="378" y="68">3-Arm-Vergleich:</text>
+          <text class="n-sub" x="378" y="82">Hilft es wirklich?</text>
+        </g>
+        <g id="n4" class="svg-node" data-jump="4" style="cursor:pointer">
+          <rect x="544" y="12" width="154" height="92" rx="5" />
+          <text class="n-num" x="556" y="31">04 · REFINE</text>
+          <text class="n-title" x="556" y="50">Nachschärfen</text>
+          <text class="n-sub" x="556" y="68">Ballast kürzen &amp;</text>
+          <text class="n-sub" x="556" y="82">aus Fehlern lernen</text>
+        </g>
+        <g id="n5" class="svg-node" data-jump="5" style="cursor:pointer">
+          <rect x="722" y="12" width="154" height="92" rx="5" />
+          <text class="n-num" x="734" y="31">05 · QA</text>
+          <text class="n-title" x="734" y="50">Live-Browser-QA</text>
+          <text class="n-sub" x="734" y="68">Echte Seite klicken</text>
+          <text class="n-sub" x="734" y="82">&amp; Layout prüfen</text>
+        </g>
+        <g id="n6" class="svg-node" data-jump="6" style="cursor:pointer">
+          <rect x="900" y="12" width="170" height="92" rx="5" />
+          <text class="n-num" x="912" y="31">06 · LOCK &amp; SYNC</text>
+          <text class="n-title" x="912" y="50">Sicher verteilen</text>
+          <text class="n-sub" x="912" y="68">Prüfsiegel + Tresor-</text>
+          <text class="n-sub" x="912" y="82">Trennung (Units)</text>
+        </g>
+      </svg>
+      <div class="fig-caption">
+        <strong>Abb. 1: Die gesamte Pipeline auf einen Blick.</strong> Unten findest du jeden Schritt im Detail — jeweils mit einem animierten Prozess-Icon, das genau zeigt, was dort passiert.
+      </div>
+    </section>
+
+    <div class="chapter-divider">Die 6 Stationen im Detail (jeweils mit Prozess-Icon)</div>
+
+    <!-- STEP 1: IDEEN SAMMELN (RADAR) -->
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes Radar-Icon">
+          <circle cx="90" cy="58" r="44" fill="#F7F6F3" stroke="#111111" stroke-width="1.3" />
+          <circle cx="90" cy="58" r="28" fill="none" stroke="#B0AEA8" stroke-dasharray="3 3" />
+          <circle cx="90" cy="58" r="12" fill="none" stroke="#B0AEA8" />
+          <g class="radar-sweep">
+            <path d="M 90 58 L 90 14 A 44 44 0 0 1 128 36 Z" fill="rgba(217,119,6,0.22)" />
+            <line x1="90" y1="58" x2="90" y2="14" stroke="#D97706" stroke-width="2" />
+          </g>
+          <rect class="radar-ping" x="108" y="28" width="14" height="17" rx="2" fill="#FFFFFF" stroke="#111111" stroke-width="1.2" />
+          <rect class="radar-ping" x="54" y="66" width="14" height="17" rx="2" fill="#FFFFFF" stroke="#111111" stroke-width="1.2" />
+          <circle cx="90" cy="58" r="3.5" fill="#111111" />
+        </svg>
+        <div class="icon-label">Radar · Scannt ohne KI-Kosten</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Ideen sammeln &amp; Projekt erkennen (Discover &amp; Source)</div>
+        <p class="body-txt">
+          Bevor ein teures KI-Modell überhaupt gestartet wird, scannt Agent-Forge dein Projekt und öffentliche Quellen: Welche Programmiersprache nutzt du? Welche Anweisungen gibt es schon? Daraus wählt es die <span class="hl-inline"><strong>3–5 passendsten Rezepte</strong></span> aus.
+        </p>
+        <div class="example-note">
+          <strong>Alltagsbeispiel:</strong> Du öffnest ein Python-Projekt — Agent-Forge erkennt das automatisch und schlägt nur Python- und Test-Regeln vor, statt die KI mit Design- oder Datenbank-Regeln abzulenken.
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: TÜRSTEHER (GATE) -->
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes Türsteher-Icon">
+          <!-- Schutzschild in der Mitte -->
+          <path d="M 90 16 L 114 26 L 114 56 C 114 78 90 94 90 94 C 90 94 66 78 66 56 L 66 26 Z" fill="#F7F6F3" stroke="#111111" stroke-width="1.8" />
+          <text x="90" y="59" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#111111">GATE</text>
+
+          <!-- Oben: API-Key prallt rot ab -->
+          <g class="gate-key">
+            <rect x="12" y="24" width="38" height="20" rx="3" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.3" />
+            <text x="31" y="38" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#991B1B">KEY</text>
+          </g>
+          <text x="136" y="39" font-family="sans-serif" font-size="13" font-weight="700" fill="#DC2626">✕</text>
+
+          <!-- Unten: Sauberes Rezept rutscht durch -->
+          <g class="gate-skill">
+            <rect x="18" y="68" width="34" height="20" rx="3" fill="#D1FAE5" stroke="#059669" stroke-width="1.3" />
+            <text x="35" y="82" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#065F46">SKILL</text>
+          </g>
+          <text x="136" y="83" font-family="sans-serif" font-size="14" font-weight="700" fill="#059669">✓</text>
+        </svg>
+        <div class="icon-label">Türsteher · Stoppt Leaks &amp; Doppel</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Der Sicherheits-Türsteher (Gate &amp; Redteam)</div>
+        <p class="body-txt">
+          Nichts gelangt ungeprüft in dein System. Der Türsteher scannt jedes Rezept auf versteckte Befehle, gefährliche Skripte, zu lange Texte und <span class="hl-inline"><strong>versehentlich hineinkopierte Passwörter</strong></span>. Auch doppelte Regeln werden sofort aussortiert.
+        </p>
+        <div class="example-note">
+          <strong>Schutzschild im Betrieb:</strong> Liest die KI im Chat eine Passwort-Datei, blockiert ein Sicherheits-Haken danach automatisch jeden Internet-Befehl (wie <code>curl</code>) — so kann nichts nach außen abfließen.
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: BLINDTEST (BENCH) -->
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes 3-Arm-Blindtest-Icon">
+          <line x1="20" y1="94" x2="160" y2="94" stroke="#111111" stroke-width="1.4" />
+          <!-- Balken 1: Ohne -->
+          <rect class="bar-1" x="34" y="54" width="24" height="40" rx="2" fill="#E5E5E5" stroke="#737373" style="transform-origin:46px 94px" />
+          <text x="46" y="106" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#555555">Ohne</text>
+          <!-- Balken 2: Alt -->
+          <rect class="bar-2" x="78" y="42" width="24" height="52" rx="2" fill="#D4D4D4" stroke="#444444" style="transform-origin:90px 94px" />
+          <text x="90" y="106" text-anchor="middle" font-family="sans-serif" font-size="8.5" fill="#555555">Alt</text>
+          <!-- Balken 3: Neu (Sieger) -->
+          <rect class="bar-3" x="122" y="24" width="24" height="70" rx="2" fill="#D1FAE5" stroke="#059669" stroke-width="1.8" style="transform-origin:134px 94px" />
+          <text x="134" y="18" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#059669">★ WIN</text>
+          <text x="134" y="106" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="700" fill="#065F46">Neu</text>
+        </svg>
+        <div class="icon-label">Blindtest · Nur Messbares zählt</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Der 3-Arm-Blindtest (Benchmark &amp; Cost-Oracle)</div>
+        <p class="body-txt">
+          Statt nach Bauchgefühl zu urteilen, tritt jedes Rezept in einer isolierten Test-Kopie gegen sich selbst an: <span class="hl-inline"><strong>Ohne Rezept vs. Altes Rezept vs. Neues Rezept</strong></span>. Ein Preis-Orakel schaut dabei gleichzeitig auf Qualität und Token-Kosten.
+        </p>
+        <div class="example-note">
+          <strong>Held-out Prinzip:</strong> Die Prüfungsfragen werden vor dem Rezept geheim gehalten — genau wie bei einer echten Klausur, damit die KI nicht einfach Lösungen auswendig lernt.
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: LERNEN & NACHSCHÄRFEN (REFINE) -->
+    <section id="sec-4" class="station-card hl-zone" data-step="4">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes Reparatur-Zahnrad-Icon">
+          <!-- Zahnrad -->
+          <g class="cog-wheel">
+            <circle cx="72" cy="58" r="24" fill="#F7F6F3" stroke="#111111" stroke-width="1.6" />
+            <circle cx="72" cy="58" r="9" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />
+            <rect x="68" y="26" width="8" height="8" fill="#111111" />
+            <rect x="68" y="82" width="8" height="8" fill="#111111" />
+            <rect x="40" y="54" width="8" height="8" fill="#111111" />
+            <rect x="96" y="54" width="8" height="8" fill="#111111" />
+          </g>
+          <!-- Kleiner Patch-Zettel wandert aufs Rezept -->
+          <rect x="122" y="34" width="40" height="50" rx="3" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />
+          <line x1="129" y1="46" x2="154" y2="46" stroke="#737373" stroke-width="1.4" />
+          <line x1="129" y1="54" x2="154" y2="54" stroke="#737373" stroke-width="1.4" />
+          <g class="patch-slip">
+            <rect x="104" y="64" width="32" height="16" rx="2" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+            <text x="120" y="75" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#92400E">+FIX</text>
+          </g>
+        </svg>
+        <div class="icon-label">Evolution · Kleine sichere Patches</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">04</span> Aus Fehlern lernen &amp; Ballast streichen (Refine &amp; Retro)</div>
+        <p class="body-txt">
+          Wenn du der KI im Alltag sagst „Das war falsch“, merkt sich Agent-Forge diese Korrektur, schlägt <span class="hl-inline"><strong>gezielt einen kleinen Patch</strong></span> vor und wirft ungenutzte Regeln regelmäßig raus, damit das Gedächtnis der KI schlank bleibt.
+        </p>
+        <div class="example-note">
+          <strong>Team-Playbooks:</strong> Funktionieren mehrere Spezial-Skills besonders gut zusammen, hält das System diese Team-Spielregeln fest (inkl. bekannter Stolperfallen).
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 5: LIVE-BROWSER-CHECK (QA) -->
+    <section id="sec-5" class="station-card hl-zone" data-step="5">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes Browser-QA-Icon">
+          <!-- Mini-Browser -->
+          <rect x="20" y="16" width="140" height="84" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <line x1="20" y1="32" x2="160" y2="32" stroke="#111111" stroke-width="1.2" />
+          <circle cx="30" cy="24" r="2.5" fill="#737373" />
+          <circle cx="39" cy="24" r="2.5" fill="#737373" />
+          <!-- REC Punkt -->
+          <circle class="qa-rec" cx="136" cy="24" r="3.5" fill="#DC2626" />
+          <text x="143" y="27" font-family="monospace" font-size="7.5" font-weight="700" fill="#111111">REC</text>
+          <!-- UI-Elemente + Button -->
+          <rect x="32" y="44" width="60" height="10" rx="2" fill="#E5E5E5" />
+          <rect x="32" y="60" width="90" height="8" rx="2" fill="#F3F4F6" />
+          <rect x="98" y="74" width="48" height="16" rx="2" fill="#D1FAE5" stroke="#059669" stroke-width="1.2" />
+          <text x="122" y="85" text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="#065F46">OK</text>
+          <!-- Animierter Cursor -->
+          <g class="qa-cursor">
+            <polygon points="84,56 84,72 89,68 94,75 97,73 92,66 98,66" fill="#D97706" stroke="#111111" stroke-width="1" />
+          </g>
+        </svg>
+        <div class="icon-label">Live-QA · Klickt, prüft &amp; filmt</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">05</span> Echter Live-Check statt blindem Vertrauen (QA &amp; Scale-Check)</div>
+        <p class="body-txt">
+          Gerade bei Oberflächen reicht es nicht, Code nur zu lesen. Ein automatischer Browser öffnet die echte App, klickt Knöpfe durch, <span class="hl-inline"><strong>prüft ob Texte überlappen oder abgeschnitten sind</strong></span> und zeichnet Fehler als kurzes Video auf.
+        </p>
+        <div class="example-note">
+          <strong>Warum das zählt:</strong> Keine KI kann mehr behaupten „sieht super aus“, wenn ein Button fehlt oder ein Dialog das Menü verdeckt.
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 6: TRESOR & VERTEILUNG (LOCK & SYNC) -->
+    <section id="sec-6" class="station-card hl-zone" data-step="6">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Animiertes Tresor-und-Sync-Icon">
+          <!-- Tresor links -->
+          <rect x="14" y="24" width="54" height="66" rx="4" fill="#F7F6F3" stroke="#111111" stroke-width="1.6" />
+          <circle cx="41" cy="52" r="11" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />
+          <text x="41" y="55" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700">KEY</text>
+          <text x="41" y="82" text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700">TRESOR</text>
+
+          <!-- Verbindung + wanderndes Prüfsiegel -->
+          <line x1="68" y1="57" x2="114" y2="57" stroke="#111111" stroke-dasharray="4 3" stroke-width="1.5" />
+          <g class="sync-packet">
+            <rect x="64" y="46" width="26" height="22" rx="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+            <text x="77" y="60" text-anchor="middle" font-family="monospace" font-size="7" font-weight="700" fill="#92400E">SHA</text>
+          </g>
+
+          <!-- Projekt-Ordner rechts -->
+          <path d="M 116 34 L 136 34 L 142 40 L 166 40 L 166 86 L 116 86 Z" fill="#D1FAE5" stroke="#059669" stroke-width="1.6" />
+          <text x="141" y="66" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="700" fill="#065F46">PROJEKT</text>
+        </svg>
+        <div class="icon-label">Dual-Repo · Geheimnisse bleiben lokal</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">06</span> Tresor-Trennung &amp; Prüfsiegel-Sync (Units &amp; Lockfile)</div>
+        <p class="body-txt">
+          Alles hat seinen festen Platz: Der öffentliche Baukasten, dein lokaler Tresor (mit API-Keys und privaten Firmen-Teams) und das Ziel-Projekt. Nur <span class="hl-inline"><strong>per Prüfsumme versiegelte Pakete</strong></span> landen per einem Befehl im jeweiligen Projekt.
+        </p>
+        <div class="example-note">
+          <strong>Beispiel aus diesem Projekt:</strong> Der generische Kern liegt öffentlich auf GitHub (<code>agent-forge</code>), vertrauliche Firmen-Units bleiben im privaten Repo (<code>agent-forge-units</code>) und in deinem Tresor (<code>~/.agent-forge</code>).
+        </div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Nachweise &amp; Architektur-Tabellen</div>
+
+    <!-- ZWEISPALTIGER VERGLEICH & FAZIT -->
+    <div class="two-col">
+      <div class="col">
+        <!-- STEP 7: QUALITÄTS-CHART & ALGORITHMUS -->
+        <section id="sec-7" class="hl-zone" data-step="7">
+          <div class="sec-head"><span class="sec-num">A</span> Messbarer Fortschritt (Step-Chart)</div>
+          <div style="border:1px solid var(--border); padding:10px; background:var(--surface); border-radius:4px; margin-bottom:12px;">
+            <svg viewBox="0 0 460 140" width="100%" aria-label="Erfolgsquote über Testrunden">
+              <line x1="42" y1="112" x2="440" y2="112" stroke="#111111" stroke-width="1.2" />
+              <line x1="42" y1="16" x2="42" y2="112" stroke="#111111" stroke-width="1.2" />
+              <text x="14" y="66" transform="rotate(-90 14 66)" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#444444">Erfolgsquote</text>
+              <text x="240" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9.5" fill="#444444">Testrunden</text>
+              <line x1="42" y1="92" x2="440" y2="92" stroke="#999999" stroke-dasharray="4 3" stroke-width="1" />
+              <text x="435" y="88" text-anchor="end" font-family="system-ui, sans-serif" font-size="8.5" fill="#666666">Ohne Rezept</text>
+              <polyline id="chart-line" fill="none" stroke="#111111" stroke-width="2"
+                points="42,92 120,92 120,76 210,76 210,58 310,58 310,36 420,36" />
+              <circle cx="120" cy="96" r="3" fill="#A3A3A3" />
+              <circle cx="210" cy="84" r="3" fill="#A3A3A3" />
+              <circle cx="310" cy="64" r="3" fill="#A3A3A3" />
+              <circle cx="420" cy="48" r="3" fill="#A3A3A3" />
+              <circle class="chart-win" cx="120" cy="76" r="4.5" fill="#111111" />
+              <circle class="chart-win" cx="210" cy="58" r="4.5" fill="#111111" />
+              <circle class="chart-win" cx="310" cy="36" r="4.5" fill="#111111" />
+              <circle class="chart-win" cx="420" cy="36" r="4.5" fill="#111111" />
+              <circle cx="60" cy="24" r="4" fill="#111111" />
+              <text x="69" y="27" font-family="system-ui, sans-serif" font-size="9">Behalten (besser)</text>
+              <circle cx="168" cy="24" r="3" fill="#A3A3A3" />
+              <text x="176" y="27" font-family="system-ui, sans-serif" font-size="9" fill="#555555">Verworfen (schlechter)</text>
+            </svg>
+            <div class="fig-caption">
+              <strong>Abb. 2:</strong> Die schwarze Treppenlinie steigt nur dann, wenn ein Testlauf das bisherige Rezept messbar schlägt.
+            </div>
+          </div>
+
+          <div class="algo-box">
+            <div class="algo-title">Algorithmus 1: Die goldene Verbesserungs-Regel</div>
+            1. Sammle echte Fehler &amp; Nutzer-Korrekturen.<br/>
+            2. Erstelle genau 1 kleinen Änderungs-Vorschlag.<br/>
+            3. Prüfe gegen geheime Held-out-Tests.<br/>
+            4. <strong>Nur bei höherem Score:</strong> übernehmen &amp; per SHA-256 versiegeln.
+          </div>
+        </section>
+      </div>
+
+      <div class="col">
+        <!-- STEP 8: TABELLE DER 3 BEREICHE & TAKEAWAY -->
+        <section id="sec-8" class="hl-zone" data-step="8">
+          <div class="sec-head"><span class="sec-num">B</span> Die 3 Schichten &amp; Fazit</div>
+          <div class="table-label">Tabelle 1 — Wo liegt was?</div>
+          <table class="paper-table" style="margin-bottom:14px;">
+            <thead>
+              <tr><th>Bereich</th><th>Inhalt</th><th>Schutz</th></tr>
+            </thead>
+            <tbody>
+              <tr class="t1-row">
+                <td><strong>1. Baukasten</strong></td>
+                <td>Standard-Vorlagen &amp; Preis-Orakel</td>
+                <td>Öffentlich (0-USD offline)</td>
+              </tr>
+              <tr class="t1-row">
+                <td><strong>2. Dein Tresor</strong><br/><span style="font-family:var(--mono);font-size:10px;color:#666;">(~/.agent-forge)</span></td>
+                <td>API-Keys, Test-Logs &amp; Spezial-Units</td>
+                <td>Nur lokal auf deinem PC</td>
+              </tr>
+              <tr class="t1-row">
+                <td><strong>3. Ziel-Projekt</strong></td>
+                <td>Genau die geprüften Projekt-Skills</td>
+                <td>Per Lockfile versiegelt</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="takeaway-box">
+            <div class="takeaway-kicker">Merksatz zum Mitnehmen</div>
+            <div class="takeaway-main">„Erst prüfen, messen und absichern — erst dann an die KI und deine Projekte ausliefern.“</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </article>
+
+  <!-- UNTERE STEUERLEISTE -->
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">Alles bleibt sichtbar — die aktive Station leuchtet farblich auf und ihr Icon spielt den Prozess vor.</span>
+        </div>
+        <label class="scroll-toggle">
+          <input type="checkbox" id="chk-autoscroll" checked />
+          Auto-Scroll
+        </label>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      {
+        label: "Idee",
+        sec: "sec-0",
+        tag: "ÜBERBLICK",
+        text: "Agent-Forge macht aus einmal geschriebenen KI-Regeln eine geprüfte, selbstlernende Qualitäts-Fabrik.",
+        nodes: [],
+        arrows: [],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 7500
+      },
+      {
+        label: "01 Sammeln",
+        sec: "sec-1",
+        tag: "01 · DISCOVER",
+        text: "Das Radar erkennt deinen Tech-Stack kostenlos und wählt nur die 3–5 wirklich passenden Rezepte aus.",
+        nodes: ["n1"],
+        arrows: ["a12"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8000
+      },
+      {
+        label: "02 Türsteher",
+        sec: "sec-2",
+        tag: "02 · GATE",
+        text: "Der Türsteher blockt Passwörter, Schadcode und Duplikate ab — nur saubere Skills kommen durch.",
+        nodes: ["n2"],
+        arrows: ["a12", "a23"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8500
+      },
+      {
+        label: "03 Blindtest",
+        sec: "sec-3",
+        tag: "03 · BENCH",
+        text: "Im 3-Arm-Blindtest zählt nur Messbares: Ist die KI mit Rezept wirklich besser als ohne?",
+        nodes: ["n3"],
+        arrows: ["a23", "a34"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8500
+      },
+      {
+        label: "04 Lernen",
+        sec: "sec-4",
+        tag: "04 · REFINE",
+        text: "Aus Fehlern entstehen kleine, gezielte Patches; veraltete Regeln werden automatisch aussortiert.",
+        nodes: ["n4"],
+        arrows: ["a34", "a45"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8000
+      },
+      {
+        label: "05 Live-QA",
+        sec: "sec-5",
+        tag: "05 · QA",
+        text: "Ein echter Browser klickt Oberflächen durch, prüft das Layout und filmt gefundene Fehler.",
+        nodes: ["n5"],
+        arrows: ["a45", "a56", "aloop"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8000
+      },
+      {
+        label: "06 Tresor & Sync",
+        sec: "sec-6",
+        tag: "06 · LOCK & SYNC",
+        text: "Geheimnisse bleiben sicher im lokalen Tresor; ins Projekt wandern nur per SHA-256 versiegelte Pakete.",
+        nodes: ["n6"],
+        arrows: ["a56"],
+        chartHighlight: false,
+        tableHighlight: false,
+        duration: 8500
+      },
+      {
+        label: "A · Messkurve",
+        sec: "sec-7",
+        tag: "NACHWEIS · CHART",
+        text: "Die Erfolgs-Treppe steigt nur bei echten Verbesserungen — schlechtere Versuche werden verworfen.",
+        nodes: ["n3", "n4"],
+        arrows: ["a34"],
+        chartHighlight: true,
+        tableHighlight: false,
+        duration: 8000
+      },
+      {
+        label: "B · Schichten & Fazit",
+        sec: "sec-8",
+        tag: "FAZIT",
+        text: "Baukasten, Tresor und Ziel-Projekt bleiben sauber getrennt. Erst prüfen & messen — dann ausliefern.",
+        nodes: ["n1", "n2", "n3", "n4", "n5", "n6"],
+        arrows: ["a12", "a23", "a34", "a45", "a56"],
+        chartHighlight: false,
+        tableHighlight: true,
+        duration: 8500
+      }
+    ];
+
+    let currentStep = 0;
+    let playing = false;
+    let timer = null;
+
+    const pillsContainer = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+    const chkAutoScroll = document.getElementById("chk-autoscroll");
+
+    STEPS.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "step-pill";
+      btn.textContent = s.label;
+      btn.addEventListener("click", () => {
+        stopPlay();
+        applyStep(idx, true);
+      });
+      pillsContainer.appendChild(btn);
+    });
+
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.addEventListener("click", () => {
+        stopPlay();
+        applyStep(Number(el.dataset.step), false);
+      });
+    });
+
+    document.querySelectorAll(".svg-node").forEach((el) => {
+      el.addEventListener("click", () => {
+        stopPlay();
+        applyStep(Number(el.dataset.jump), true);
+      });
+    });
+
+    function applyStep(idx, shouldScroll) {
+      currentStep = idx;
+      const s = STEPS[idx];
+
+      document.querySelectorAll(".hl-zone").forEach((el) => {
+        el.classList.toggle("is-active", Number(el.dataset.step) === idx);
+      });
+
+      document.querySelectorAll(".svg-node").forEach((el) => {
+        el.classList.toggle("node-active", s.nodes.includes(el.id));
+      });
+
+      document.querySelectorAll(".svg-arrow").forEach((el) => {
+        const active = s.arrows.includes(el.id);
+        el.classList.toggle("arrow-active", active);
+        el.setAttribute("marker-end", active ? "url(#arr-hl)" : "url(#arr)");
+      });
+
+      const chartLine = document.getElementById("chart-line");
+      if (chartLine) {
+        chartLine.setAttribute("stroke", s.chartHighlight ? "#D97706" : "#111111");
+        chartLine.setAttribute("stroke-width", s.chartHighlight ? "3" : "2");
+      }
+      document.querySelectorAll(".chart-win").forEach((c) => {
+        c.setAttribute("fill", s.chartHighlight ? "#D97706" : "#111111");
+      });
+
+      document.querySelectorAll(".t1-row").forEach((r) => {
+        r.classList.toggle("row-hl", s.tableHighlight);
+      });
+
+      document.querySelectorAll(".step-pill").forEach((p, i) => {
+        p.classList.toggle("active", i === idx);
+      });
+
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+
+      if (shouldScroll && chkAutoScroll.checked) {
+        const targetEl = document.getElementById(s.sec);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }
+
+    function scheduleNext() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => {
+        const next = (currentStep + 1) % STEPS.length;
+        applyStep(next, true);
+        scheduleNext();
+      }, STEPS[currentStep].duration);
+    }
+
+    function stopPlay() {
+      playing = false;
+      clearTimeout(timer);
+      btnPlay.textContent = "▶ Tour starten";
+    }
+
+    btnPlay.addEventListener("click", () => {
+      if (playing) {
+        stopPlay();
+      } else {
+        playing = true;
+        btnPlay.textContent = "⏸ Pause";
+        applyStep(currentStep, true);
+        scheduleNext();
+      }
+    });
+
+    applyStep(0, false);
+  </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0.0",
+  "style": "ieee-editorial-monochrome",
+  "colors": {
+    "canvas": "#FFFFFF",
+    "surface": "#F4F4F4",
+    "surfaceAlt": "#FAFAFA",
+    "ink": "#111111",
+    "inkMuted": "#555555",
+    "inkSubtle": "#777777",
+    "border": "#D4D4D4",
+    "borderStrong": "#111111",
+    "badgeBg": "#111111",
+    "badgeInk": "#FFFFFF",
+    "accentLine": "#111111",
+    "gridLine": "#E8E8E8"
+  },
+  "typography": {
+    "serif": "Georgia, 'Times New Roman', Times, serif",
+    "mono": "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace",
+    "sizes": {
+      "paperTitle": 44,
+      "sectionHeading": 22,
+      "subHeading": 16,
+      "body": 15,
+      "caption": 12,
+      "monoCode": 13,
+      "badge": 11
+    },
+    "lineHeights": {
+      "tight": 1.2,
+      "normal": 1.45,
+      "relaxed": 1.6
+    }
+  },
+  "grid": {
+    "referenceWidth": 1920,
+    "referenceHeight": 1080,
+    "columns": 2,
+    "marginX": 96,
+    "marginY": 72,
+    "columnGap": 56,
+    "columnWidth": 836,
+    "hairlinePx": 1,
+    "heavyRulePx": 2
+  },
+  "motion": {
+    "fps": 30,
+    "easing": "cubic-bezier(0.16, 1, 0.3, 1)",
+    "fadeDurationMs": 320,
+    "drawDurationMs": 750,
+    "cameraPanDurationMs": 650
+  }
+}

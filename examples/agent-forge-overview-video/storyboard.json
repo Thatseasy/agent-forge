@@ -1,0 +1,151 @@
+{
+  "schemaVersion": "1.0.0",
+  "projectTitle": "The Agent-Forge Harness: Zero-Clone Skill Engineering",
+  "subtitle": "Token-Lean Discovery, Deterministic Gating, 3-Arm Ablation, Self-Healing Evolution & Dual-Repo Units",
+  "fps": 30,
+  "scenes": [
+    {
+      "id": "scene-1",
+      "sectionNumber": "I",
+      "title": "Title & Abstract: Zero-Clone Skill Engineering",
+      "badge": "ARCHITECTURE",
+      "estimatedDurationSec": 12,
+      "cameraTarget": { "x": 0, "y": 0, "scale": 1.0 },
+      "leftColumn": {
+        "heading": "Abstract",
+        "body": "agent-forge is a token-lean Antigravity plugin and CLI for discovering, security-gating, benchmarking, refining, QA-testing, and syncing AI agent skills across any repository with zero-clone uvx execution and a strict 5-tool Slim-MCP server (505 schema tokens total).",
+        "highlights": ["Zero-Clone uvx", "5-Tool Slim-MCP", "3-Layer Isolation"]
+      },
+      "rightColumn": {
+        "figureType": "three-layer-architecture",
+        "caption": "Fig. 1. Three physical isolation layers separating read-only package assets, user state, and target workspaces.",
+        "layers": [
+          { "id": "L1", "name": "1. Package Assets", "path": "forge.assets (read-only)", "detail": "Core profiles, cost_oracle_snapshot.json, hook templates" },
+          { "id": "L2", "name": "2. User State", "path": "AGENT_FORGE_HOME (~/.agent-forge/)", "detail": "config.toml, secrets.env (0600), research_cache.db, units/" },
+          { "id": "L3", "name": "3. Target Workspace", "path": "--target <repo>", "detail": "AGENTS.md, .agents/skills/, .agents/hooks.json, tasks/" }
+        ]
+      },
+      "narration": "The Agent-Forge Harness enables zero-clone skill engineering via uvx and a 5-tool Slim-MCP server. Its three-layer architecture isolates package assets, user secrets, and target repositories."
+    },
+    {
+      "id": "scene-2",
+      "sectionNumber": "II",
+      "title": "Discovery, Source & Stage-2 Gate",
+      "badge": "0-USD SECURITY",
+      "estimatedDurationSec": 12,
+      "cameraTarget": { "x": -18, "y": -10, "scale": 1.04 },
+      "leftColumn": {
+        "heading": "Deterministic 0-USD Gating",
+        "body": "Skills discovered via source and discover pass through a deterministic 0-USD Stage-2 gate before entering any workspace. Redteam heuristics, Lethal Trifecta blocking, Secret & PII Write Guards, and TF-IDF deduplication run locally offline with zero LLM API calls.",
+        "highlights": ["0-USD Core", "Redteam Scan", "TF-IDF Dedup"]
+      },
+      "rightColumn": {
+        "figureType": "gate-pipeline",
+        "caption": "Fig. 2. Stage-2 Gate pipeline: Source ingestion, redteam pattern checks, TF-IDF cosine dedup, and stdlib hook enforcement.",
+        "stages": [
+          "source / discover",
+          "0-USD Security & Redteam",
+          "TF-IDF Dedup (cosine <= 0.85)",
+          "Lethal Trifecta & PII Guard"
+        ]
+      },
+      "narration": "Discovered skills enter the deterministic Stage-2 Gate. Redteam checks, TF-IDF deduplication, and stdlib-only Lethal Trifecta hooks verify safety at zero API cost."
+    },
+    {
+      "id": "scene-3",
+      "sectionNumber": "III",
+      "title": "Benchmark Arena & Cost-Oracle",
+      "badge": "EVALUATION",
+      "estimatedDurationSec": 13,
+      "cameraTarget": { "x": 16, "y": -8, "scale": 1.05 },
+      "leftColumn": {
+        "heading": "3-Arm Ablation & ValueScore",
+        "body": "Every candidate skill is evaluated in a 3-arm ablation arena comparing Bare Baseline, Skill-Only, and Skill + Unit against held-out eval suites. The Cost-Oracle prices token and latency trade-offs into a single ValueScore.",
+        "highlights": ["3-Arm Ablation", "ValueScore", "Held-Out Evals"]
+      },
+      "rightColumn": {
+        "figureType": "ablation-step-chart",
+        "caption": "Fig. 3. Step-chart of 3-arm ablation pass rates and Cost-Oracle ValueScore across held-out tasks.",
+        "series": [
+          { "label": "Arm A: Bare Baseline", "passRate": 0.42, "valueScore": 0.42 },
+          { "label": "Arm B: + Skill", "passRate": 0.74, "valueScore": 0.71 },
+          { "label": "Arm C: + Skill + Unit", "passRate": 0.91, "valueScore": 0.88 }
+        ]
+      },
+      "narration": "In the Benchmark Arena, three-arm ablation pits bare baselines against skills and specialist units on held-out evals, while Cost-Oracle computes ValueScore."
+    },
+    {
+      "id": "scene-4",
+      "sectionNumber": "IV",
+      "title": "Self-Healing Evolution",
+      "badge": "EVOLUTION",
+      "estimatedDurationSec": 12,
+      "cameraTarget": { "x": -14, "y": 12, "scale": 1.04 },
+      "leftColumn": {
+        "heading": "Capped Evolutionary Loop",
+        "body": "When regressions or drift appear, forge retro diagnoses failure traces and triggers bounded self-healing: autopatch repairs skill instructions, metadata_opt sharpens trigger descriptions, regression_gen locks failing cases into evals, and prune removes stale skills.",
+        "highlights": ["retro", "autopatch", "metadata_opt", "regression_gen", "prune"]
+      },
+      "rightColumn": {
+        "figureType": "algorithm-box",
+        "caption": "Algorithm 1. Bounded self-healing evolution loop with max-3-patch retry budget.",
+        "algorithmLines": [
+          "1: retro(run_logs) -> failure_clusters",
+          "2: for cluster in failure_clusters (max_patches <= 3):",
+          "3:   patch <- autopatch(skill, cluster)",
+          "4:   meta  <- metadata_opt(skill.frontmatter)",
+          "5:   evals <- regression_gen(cluster.trace)",
+          "6:   if gate(patch) and bench(evals) >= baseline: commit",
+          "7: prune(stale_skills, min_value_score)"
+        ]
+      },
+      "narration": "Self-healing evolution closes the loop. Retro analyzes failures, autopatch and metadata_opt refine instructions, regression_gen adds tests, and prune retires stale skills."
+    },
+    {
+      "id": "scene-5",
+      "sectionNumber": "V",
+      "title": "QA, Telemetry & Scale Check",
+      "badge": "VERIFICATION",
+      "estimatedDurationSec": 12,
+      "cameraTarget": { "x": 14, "y": 10, "scale": 1.04 },
+      "leftColumn": {
+        "heading": "Deterministic QA & Scale",
+        "body": "Before release, agent-forge executes dom_audit for layout integrity, freshness checks for stale references, Playwright VP9 video capture for live UI flows, and scale_check to bound token overhead and hook latency under 5 seconds.",
+        "highlights": ["dom_audit", "freshness", "Playwright VP9", "scale_check"]
+      },
+      "rightColumn": {
+        "figureType": "qa-metrics-table",
+        "caption": "Table I. Verification gates enforced prior to skill promotion and repository sync.",
+        "rows": [
+          { "check": "dom_audit", "target": "Overflow / Contrast / Overlap", "threshold": "0 violations" },
+          { "check": "freshness", "target": "Corpus & Lock Timestamps", "threshold": "<= 30 days" },
+          { "check": "Playwright VP9", "target": "Live E2E Video & Trace", "threshold": "100% pass" },
+          { "check": "scale_check", "target": "MCP Schema & Hook Latency", "threshold": "<= 1200 tok / < 5s" }
+        ]
+      },
+      "narration": "Verification combines dom_audit, freshness checks, Playwright VP9 browser recordings, and scale_check to guarantee deterministic quality and bounded latency."
+    },
+    {
+      "id": "scene-6",
+      "sectionNumber": "VI",
+      "title": "Units, Dual-Repo Sync & Takeaway",
+      "badge": "DUAL-REPO SYNC",
+      "estimatedDurationSec": 12,
+      "cameraTarget": { "x": 0, "y": 0, "scale": 1.0 },
+      "leftColumn": {
+        "heading": "Portable Specialist Units",
+        "body": "Domain playbooks like editorial-paper-video live in private unit repositories (agent-forge-units) and sync into any workspace with SHA-256 pinning via skills-lock.json. Zero secrets leave local user state.",
+        "highlights": ["editorial-paper-video", "agent-forge-units", "skills-lock.json"]
+      },
+      "rightColumn": {
+        "figureType": "dual-repo-sync",
+        "caption": "Fig. 4. Dual-repo sync from private agent-forge-units into target repositories pinned by skills-lock.json.",
+        "flow": [
+          { "from": "Thatseasy/agent-forge-units", "to": "AGENT_FORGE_HOME/units", "label": "unit install (Stage-2 Gate)" },
+          { "from": "AGENT_FORGE_HOME/units/editorial-paper-video", "to": "target/.agents/skills/", "label": "unit sync + skills-lock.json (SHA-256)" }
+        ]
+      },
+      "narration": "Specialist units like editorial-paper-video live in agent-forge-units and sync cleanly across repositories with SHA-256 pinning in skills-lock.json."
+    }
+  ]
+}

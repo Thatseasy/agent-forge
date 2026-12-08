@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token-Lean Research in Agent-Forge — Editorial Paper</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover { border-color: #DCDAD4; }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline { background-color: var(--hl-amber-bg); }
+
+    .title-block { text-align: center; margin-bottom: 22px; }
+    .title-block h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge { background: var(--hl-amber-stroke); }
+    .subtitle {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.35s ease;
+    }
+    .is-active .icon-stage { border-color: var(--hl-amber-stroke); }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num { background: var(--hl-amber-stroke); }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .tech-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+    }
+    .is-active .tech-note { border-left-color: var(--hl-amber-stroke); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      margin-bottom: 14px;
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td { background-color: var(--hl-amber-bg); }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main { font-size: 15.5px; font-weight: 700; font-style: italic; }
+
+    .is-active .anim-pulse, .icon-stage:hover .anim-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    .is-active .anim-slide, .icon-stage:hover .anim-slide { animation: slide 2.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { fill: #FFFFFF; } 50% { fill: #FEF08A; } }
+    @keyframes slide { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(22px); } }
+
+    .dock-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+    .cap-tag { font-family: var(--mono); font-size: 10.5px; background: var(--hl-amber-stroke); color: #FFFFFF; padding: 2px 7px; border-radius: 2px; white-space: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-play { background: var(--hl-amber-bg); color: #111111; border: none; padding: 5px 13px; font-weight: 700; border-radius: 3px; cursor: pointer; font-size: 12px; min-width: 98px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .step-pill { background: #262626; color: #D4D4D4; border: 1px solid #404040; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+    .step-pill.active { background: var(--hl-amber-bg); color: #111111; border-color: var(--hl-amber-stroke); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · RESEARCH PIPELINE</span>
+      <span>VORHER · ERLEICHTERUNG · TECHNISCHE ARCHITEKTUR</span>
+    </div>
+
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>Token-Lean <span class="title-badge">Research</span> in Agent-Forge</h1>
+      <div class="subtitle">Warum klassische KI-Recherche teuer und unzuverlässig ist — und wie unser Cache-First-Router das löst</div>
+      <div class="abstract">
+        <strong>Abstract:</strong> Klassische KI-Recherche flutet das Kontextfenster mit rohem HTML, wiederholt identische Web-Abfragen und mischt veraltete Blogposts mit offizieller Doku. <code>agent-forge</code> ersetzt das durch eine <span class="hl-inline"><strong>dreistufige Research-Pipeline</strong></span>: Stack-Erkennung ohne Token-Kosten, deterministisches Provider-Routing (<code>sonar</code>, <code>firecrawl</code>, <code>context7</code>, <code>exa</code>) und einen lokalen 24h-SQLite-Cache.
+      </div>
+    </section>
+
+    <div class="chapter-divider">1. Problem · 2. Erleichterung · 3. Technik</div>
+
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Chaos Tabs Icon">
+          <rect x="20" y="20" width="46" height="32" rx="2" fill="#FEE2E2" stroke="#DC2626" />
+          <rect x="36" y="34" width="46" height="32" rx="2" fill="#FEE2E2" stroke="#DC2626" />
+          <rect x="52" y="48" width="46" height="32" rx="2" fill="#FEE2E2" stroke="#DC2626" />
+          <text x="128" y="60" text-anchor="middle" font-family="monospace" font-size="10" font-weight="700" fill="#DC2626">BLOAT</text>
+        </svg>
+        <div class="icon-label">Bisher: Tabs &amp; Token-Müll</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Wie Research bisher gemacht wird</div>
+        <p class="body-txt">
+          Entwickler suchen manuell in 15 Browser-Tabs, kopieren Doku-Seiten in den Chat oder lassen einen Agenten ungesteuert das Web scrapen. Das Ergebnis: <span class="hl-inline"><strong>Tausende unnötige HTML-Tokens</strong></span>, doppelte API-Kosten bei jeder Nachfrage und widersprüchliche Quellen.
+        </p>
+        <div class="tech-note">Symptom: Hohe API-Kosten, langsame Antworten, Halluzinationen durch veraltete Snippets.</div>
+      </div>
+    </section>
+
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Lean Output Icon">
+          <rect x="18" y="38" width="38" height="38" rx="3" fill="#F7F6F3" stroke="#111111" />
+          <text x="37" y="61" text-anchor="middle" font-family="monospace" font-size="8.5">QUERY</text>
+          <g class="anim-slide">
+            <line x1="60" y1="57" x2="96" y2="57" stroke="#D97706" stroke-width="2" />
+          </g>
+          <rect class="anim-pulse" x="108" y="26" width="54" height="62" rx="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="135" y="53" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="700" fill="#065F46">TOP 3-5</text>
+          <text x="135" y="67" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#065F46">MARKDOWN</text>
+        </svg>
+        <div class="icon-label">Unsere Lösung: 1 Befehl</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Was unsere Lösung konkret erleichtert</div>
+        <p class="body-txt">
+          Ein einziger Aufruf (<code>forge research</code> oder <code>forge source</code>) erkennt zuerst den Projekt-Stack lokal (0 USD), liefert nur <span class="hl-inline"><strong>sauberes Markdown statt HTML-Ballast</strong></span> und beantwortet identische Fragen innerhalb von 24 Stunden komplett kostenlos aus dem lokalen Cache.
+        </p>
+        <div class="tech-note">Fallback: Ohne API-Keys läuft alles deterministisch über --dry-run &amp; lokale Kataloge.</div>
+      </div>
+    </section>
+
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Technical Router Icon">
+          <rect x="16" y="40" width="44" height="34" rx="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+          <text x="38" y="60" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">CACHE</text>
+          <line x1="60" y1="57" x2="88" y2="57" stroke="#111111" stroke-width="1.4" />
+          <rect class="anim-pulse" x="90" y="20" width="72" height="74" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <text x="126" y="40" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">ROUTER</text>
+          <text x="126" y="56" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">sonar | exa</text>
+          <text x="126" y="70" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">context7</text>
+          <text x="126" y="84" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">firecrawl</text>
+        </svg>
+        <div class="icon-label">src/forge/research/</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Technische Erklärung: Wie es bei uns funktioniert</div>
+        <p class="body-txt">
+          <strong>1. Cache-First (<code>cache.py</code>):</strong> Jeder Request wird als <code>(query, provider)</code>-Key in <code>AGENT_FORGE_HOME/research_cache.db</code> (SQLite, 24h TTL) geprüft.<br/>
+          <strong>2. Provider-Router (<code>router.py</code>):</strong> Bei Cache-Miss routet er gezielt: <code>context7</code> für Bibliotheks-Doku, <code>firecrawl</code> für sauberes Seiten-Markdown, <code>sonar</code>/<code>exa</code> für Web-Synthese.<br/>
+          <strong>3. Stack-Sourcer (<code>sourcer/</code>):</strong> <code>detector.py</code> &amp; <code>scorer.py</code> bewerten lokale Projekt-Dateien und empfehlen die Top 3–5 MCPs/Docs.
+        </p>
+        <div class="tech-note">Slim-MCP: forge_research(mode="discover" | "search" | "cost_oracle")</div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Vergleich &amp; Ablauf-Logik</div>
+
+    <div class="two-col">
+      <section id="sec-4" class="hl-zone" data-step="4">
+        <div class="sec-head"><span class="sec-num">A</span> Vorher vs. Agent-Forge Research</div>
+        <table class="paper-table">
+          <thead><tr><th>Aspekt</th><th>Bisher</th><th>Mit Agent-Forge</th></tr></thead>
+          <tbody>
+            <tr class="t-row"><td><strong>Wiederholte Suche</strong></td><td>Jedes Mal neue API-Kosten</td><td><strong>24h SQLite-Cache</strong> (0 USD)</td></tr>
+            <tr class="t-row"><td><strong>Kontext-Größe</strong></td><td>Rohes HTML / lange Seiten</td><td>Kompaktes Markdown + Quellen</td></tr>
+            <tr class="t-row"><td><strong>Offline / Ohne Key</strong></td><td>Workflow bricht ab</td><td><code>--dry-run</code> &amp; Katalog-Fallback</td></tr>
+          </tbody>
+        </table>
+        <div class="takeaway-box">
+          <div class="takeaway-kicker">Merksatz</div>
+          <div class="takeaway-main">„Erst lokal erkennen und cachen — erst bei echtem Bedarf gezielt nach außen fragen.“</div>
+        </div>
+      </section>
+
+      <section id="sec-5" class="hl-zone" data-step="5">
+        <div class="sec-head"><span class="sec-num">B</span> Algorithmus 1: Cache-First Routing</div>
+        <div class="algo-box">
+          <div class="algo-title">research/router.py</div>
+          1. Normalisiere <code>query</code> + <code>provider</code>.<br/>
+          2. Prüfe <code>research_cache.db</code> (Alter &lt; 24h).<br/>
+          3. <strong>If Hit:</strong> liefere gecachtes Ergebnis (0 ms, 0 USD).<br/>
+          4. <strong>If Miss &amp; Key vorhanden:</strong> rufe Provider-Client.<br/>
+          5. Speichere Ergebnis in SQLite &amp; gib kompaktes JSON/MD zurück.
+        </div>
+      </section>
+    </div>
+  </article>
+
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">Token-Lean Research: Wie Agent-Forge Recherche schnell, günstig und reproduzierbar macht.</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { label: "Idee", sec: "sec-0", tag: "ÜBERBLICK", text: "Dreistufige Research-Pipeline: Stack-Scan, Provider-Router und 24h-SQLite-Cache.", duration: 7500, table: false },
+      { label: "01 Bisher", sec: "sec-1", tag: "01 · PROBLEM", text: "Bisher: 15 Tabs, rohes HTML im Kontext und doppelte API-Kosten.", duration: 8000, table: false },
+      { label: "02 Erleichterung", sec: "sec-2", tag: "02 · LÖSUNG", text: "1 Befehl liefert sauberes Markdown und nutzt lokale Kataloge als Fallback.", duration: 8000, table: false },
+      { label: "03 Technik", sec: "sec-3", tag: "03 · ARCHITEKTUR", text: "cache.py (SQLite 24h) + router.py (sonar, firecrawl, context7, exa) + sourcer/.", duration: 9000, table: false },
+      { label: "A · Vergleich", sec: "sec-4", tag: "VERGLEICH", text: "Cache-Hit = 0 USD; Offline-Fallback über --dry-run.", duration: 8000, table: true },
+      { label: "B · Algorithmus", sec: "sec-5", tag: "ROUTING", text: "Normalisieren -> SQLite-Check -> Provider-Call nur bei Cache-Miss.", duration: 8000, table: false }
+    ];
+    let current = 0, playing = false, timer = null;
+    const pills = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+
+    STEPS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "step-pill";
+      b.textContent = s.label;
+      b.onclick = () => { stop(); apply(i, true); };
+      pills.appendChild(b);
+    });
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.onclick = () => { stop(); apply(Number(el.dataset.step), false); };
+    });
+
+    function apply(idx, scroll) {
+      current = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".hl-zone").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === idx));
+      document.querySelectorAll(".t-row").forEach((r) => r.classList.toggle("row-hl", s.table));
+      document.querySelectorAll(".step-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+      if (scroll) document.getElementById(s.sec)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function next() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => { apply((current + 1) % STEPS.length, true); next(); }, STEPS[current].duration);
+    }
+    function stop() { playing = false; clearTimeout(timer); btnPlay.textContent = "▶ Tour starten"; }
+    btnPlay.onclick = () => {
+      if (playing) stop();
+      else { playing = true; btnPlay.textContent = "⏸ Pause"; apply(current, true); next(); }
+    };
+    apply(0, false);
+  </script>
+</body>
+</html>

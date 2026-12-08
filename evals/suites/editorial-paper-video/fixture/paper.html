@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Fixture Paper</title>
+  <style>
+    :root { --paper: #FFFFFF; --surface: #F4F4F4; --ink: #111111; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; }
+    .node.is-inv rect { fill: #111111; }
+    .node.is-inv text { fill: #FFFFFF; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="two-col">
+    <section class="abstract">Beispiel: Ein Test-Lauf prüft 3 Varianten und blockt Passwörter.</section>
+    <svg><title>Prozess</title><desc>Synchronisierter Ablauf</desc><g class="node"><rect width="10" height="10"/><text>Step</text></g></svg>
+    <div class="algo-box">Algorithm 1</div>
+  </main>
+  <script>
+    function tick(round) { return round; }
+    setInterval(() => tick(1), 900);
+  </script>
+</body>
+</html>

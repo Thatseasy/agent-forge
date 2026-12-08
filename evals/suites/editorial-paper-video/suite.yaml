@@ -1,0 +1,33 @@
+suite_id: editorial-paper-video
+domain: editorial-paper-video
+description: Portable 1-page IEEE monochrome editorial paper generation with synchronized multi-chart heartbeat, process-coverage audit, and plain-language lint.
+fixture_dir: fixture
+tasks:
+  - id: task-1-monochrome-ieee-canvas
+    prompt: >-
+      Build a 1-page IEEE 2-column monochrome editorial paper (#FFFFFF, #F4F4F4, #111111)
+      with inverted title badge, Algorithm 1 box, tables, and zero fade-in/out opacity animations.
+    verifier_cmd: "pytest tests/test_editorial_paper.py -k test_monochrome_ieee_canvas"
+    edge_case: false
+  - id: task-2-synchronized-multi-chart-heartbeat
+    prompt: >-
+      Drive the flowchart node inversion, candidate score bars, step-chart progression,
+      and version history strip from a single central round-tick heartbeat.
+    verifier_cmd: "pytest tests/test_editorial_paper.py -k test_synchronized_heartbeat"
+    edge_case: true
+  - id: task-3-plain-language-and-process-coverage
+    prompt: >-
+      Ensure every workflow covers trigger, execution, guard/error path, output, and 1 concrete example
+      without leaving unexplained jargon (e.g., ablation, held-out, egress, tainted, bloat).
+    verifier_cmd: "pytest tests/test_editorial_paper.py -k test_plain_language_and_coverage"
+    edge_case: true
+near_miss_prompts:
+  - "Configure Postgres 16 row-level security policies in SQL."
+  - "Optimize Python Typer CLI startup latency with lazy imports."
+  - "Write a Playwright test for OAuth2 PKCE redirect handling."
+  - "Compress a 4K MP4 screencast to VP9 WebM using ffmpeg."
+  - "Audit Ruff E501 line length violations across src/."
+soft_rubric:
+  - "Strictly monochrome (#FFFFFF, #F4F4F4, #111111) with clean black/white node inversion."
+  - "All charts and abstract highlight advance in one synchronized round-tick loop."
+  - "Readable for non-AI specialists with concrete everyday examples and zero unexplained jargon."

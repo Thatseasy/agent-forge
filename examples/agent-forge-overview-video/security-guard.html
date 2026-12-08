@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security &amp; Lethal-Trifecta-Guard in Agent-Forge — Editorial Paper</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover { border-color: #DCDAD4; }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline { background-color: var(--hl-amber-bg); }
+
+    .title-block { text-align: center; margin-bottom: 22px; }
+    .title-block h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge { background: var(--hl-amber-stroke); }
+    .subtitle {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.35s ease;
+    }
+    .is-active .icon-stage { border-color: var(--hl-amber-stroke); }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num { background: var(--hl-amber-stroke); }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .tech-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+    }
+    .is-active .tech-note { border-left-color: var(--hl-amber-stroke); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      margin-bottom: 14px;
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td { background-color: var(--hl-amber-bg); }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main { font-size: 15.5px; font-weight: 700; font-style: italic; }
+
+    .is-active .anim-pulse, .icon-stage:hover .anim-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    .is-active .anim-slide, .icon-stage:hover .anim-slide { animation: slide 2.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { fill: #FFFFFF; } 50% { fill: #FEF08A; } }
+    @keyframes slide { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(22px); } }
+
+    .dock-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+    .cap-tag { font-family: var(--mono); font-size: 10.5px; background: var(--hl-amber-stroke); color: #FFFFFF; padding: 2px 7px; border-radius: 2px; white-space: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-play { background: var(--hl-amber-bg); color: #111111; border: none; padding: 5px 13px; font-weight: 700; border-radius: 3px; cursor: pointer; font-size: 12px; min-width: 98px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .step-pill { background: #262626; color: #D4D4D4; border: 1px solid #404040; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+    .step-pill.active { background: var(--hl-amber-bg); color: #111111; border-color: var(--hl-amber-stroke); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · SECURITY &amp; LETHAL-TRIFECTA-GUARD</span>
+      <span>RISIKEN · PRE-COMMIT &amp; RUNTIME · ARCHITEKTUR</span>
+    </div>
+
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>Security &amp; <span class="title-badge">Lethal-Trifecta-Guard</span> in Agent-Forge</h1>
+      <div class="subtitle">Warum KI-Agenten mit Repo-Zugriff und Shell-Tools gefährlich sind — und wie deterministische Guards das absichern</div>
+      <div class="abstract">
+        <strong>Abstract:</strong> Autonome Coding-Agenten verbinden drei kritische Fähigkeiten: Zugriff auf Secrets (<code>.env</code>), Verarbeitung untrusted Inputs (Prompt-Injection) und Exfiltration über Netzwerk/Shell. <code>agent-forge</code> durchbricht diese <span class="hl-inline"><strong>Lethal Trifecta</strong></span> mit einem mehrstufigen Sicherheitsnetz: <code>hooks_global/guard.py</code> für Runtime-Tool-Blocking, <code>sanitize/redactor.py</code> für Secret-Maskierung sowie <code>gate/security.py</code> und <code>gate/redteam.py</code> für 0-USD Pre-Commit- und Adversarial-Checks.
+      </div>
+    </section>
+
+    <div class="chapter-divider">1. Risiken · 2. Erleichterung · 3. Technik</div>
+
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Security Risks Icon">
+          <rect x="20" y="22" width="54" height="34" rx="3" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.4" />
+          <text x="47" y="43" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#DC2626">.env KEY</text>
+          <rect x="20" y="64" width="54" height="30" rx="3" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.4" />
+          <text x="47" y="83" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#DC2626">INJECT</text>
+          <g class="anim-slide">
+            <line x1="80" y1="58" x2="112" y2="58" stroke="#DC2626" stroke-width="2" />
+          </g>
+          <rect x="122" y="34" width="42" height="48" rx="3" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.5" />
+          <text x="143" y="61" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#DC2626">LEAK</text>
+        </svg>
+        <div class="icon-label">Bisher: Ungeschützte Agenten</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Bisherige Risiken</div>
+        <p class="body-txt">
+          Ohne harte Laufzeit-Schranken landen <span class="hl-inline"><strong>API-Keys versehentlich im Git-Repo</strong></span> oder werden durch versteckte Anweisungen in externen Dateien (<span class="hl-inline"><strong>Prompt-Injection</strong></span>) per <code>curl</code> oder Shell-Befehl nach außen geschleust.
+        </p>
+        <div class="tech-note">Lethal Trifecta: Secret-Zugriff + Untrusted Input + Netzwerk/Shell-Exfiltration in derselben Session.</div>
+      </div>
+    </section>
+
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="0-USD Guard Icon">
+          <rect x="18" y="36" width="44" height="42" rx="3" fill="#F7F6F3" stroke="#111111" stroke-width="1.4" />
+          <text x="40" y="55" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">COMMIT</text>
+          <text x="40" y="67" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">/ TOOL</text>
+          <g class="anim-slide">
+            <line x1="66" y1="57" x2="96" y2="57" stroke="#D97706" stroke-width="2" />
+          </g>
+          <rect class="anim-pulse" x="106" y="24" width="56" height="66" rx="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="134" y="52" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="700" fill="#065F46">0-USD</text>
+          <text x="134" y="66" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#065F46">GUARD</text>
+        </svg>
+        <div class="icon-label">Unsere Lösung: 0-USD Schutz</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Was Agent-Forge erleichtert</div>
+        <p class="body-txt">
+          Entwickler müssen nicht mehr manuell jeden Diff nach Tokens absuchen: Ein <span class="hl-inline"><strong>0-USD Pre-Commit- &amp; Runtime-Guard</strong></span> blockiert Secret-Leaks, gefährliche Shell-Muster und verdächtige Exfiltrationen deterministisch, bevor Schaden entsteht.
+        </p>
+        <div class="tech-note">Kosten: 0 USD (reine lokale Regex-, AST- und Zustandsprüfung ohne LLM-Call).</div>
+      </div>
+    </section>
+
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Guard Architecture Icon">
+          <rect x="14" y="38" width="44" height="38" rx="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+          <text x="36" y="55" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">.env</text>
+          <text x="36" y="67" text-anchor="middle" font-family="monospace" font-size="7" fill="#555555">READ</text>
+          <line x1="58" y1="57" x2="84" y2="57" stroke="#111111" stroke-width="1.4" />
+          <rect class="anim-pulse" x="86" y="18" width="78" height="78" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <text x="125" y="36" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">TRIFECTA</text>
+          <text x="125" y="52" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">guard.py</text>
+          <text x="125" y="66" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">redactor.py</text>
+          <text x="125" y="80" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">redteam.py</text>
+        </svg>
+        <div class="icon-label">hooks_global/ + gate/</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Technische Erklärung: Wie es bei uns funktioniert</div>
+        <p class="body-txt">
+          <strong>1. Lethal-Trifecta-Blocker (<code>hooks_global/guard.py</code>):</strong> Sobald ein Agent eine <code>.env</code>- oder Secret-Datei liest, markiert der Guard die Session als <em>tainted</em> und blockiert ausgehende Netzwerk-/Exfiltrations-Calls.<br/>
+          <strong>2. Redactor (<code>sanitize/redactor.py</code>):</strong> Maskiert erkannte API-Keys, Bearer-Tokens und Credentials automatisch in Logs und Tool-Outputs.<br/>
+          <strong>3. Security- &amp; Redteam-Gate (<code>gate/security.py</code>, <code>gate/redteam.py</code>):</strong> Prüft Code-Änderungen vor dem Commit auf Secrets, unsichere Patterns und Prompt-Injection-Vektoren.
+        </p>
+        <div class="tech-note">Durchsetzung: Deterministischer Pre-Tool-Hook + Pre-Commit-Gate ohne externe Abhängigkeiten.</div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Vergleich &amp; Ablauf-Logik</div>
+
+    <div class="two-col">
+      <section id="sec-4" class="hl-zone" data-step="4">
+        <div class="sec-head"><span class="sec-num">A</span> Vorher vs. Agent-Forge Security</div>
+        <table class="paper-table">
+          <thead><tr><th>Aspekt</th><th>Bisher</th><th>Mit Agent-Forge</th></tr></thead>
+          <tbody>
+            <tr class="t-row"><td><strong>API-Keys im Repo</strong></td><td>Manuelle Review / späte CI-Fehler</td><td><strong>0-USD Pre-Commit-Gate</strong> blockt sofort</td></tr>
+            <tr class="t-row"><td><strong>.env + Netzwerk</strong></td><td>Agent kann Secrets exfiltrieren</td><td><strong>Lethal-Trifecta-Guard</strong> sperrt Egress</td></tr>
+            <tr class="t-row"><td><strong>Logs &amp; Outputs</strong></td><td>Klartext-Tokens im Verlauf</td><td><code>redactor.py</code> maskiert automatisch</td></tr>
+          </tbody>
+        </table>
+        <div class="takeaway-box">
+          <div class="takeaway-kicker">Merksatz</div>
+          <div class="takeaway-main">„Nach einem .env-Read bleibt die Session lokal — Exfiltration wird deterministisch blockiert.“</div>
+        </div>
+      </section>
+
+      <section id="sec-5" class="hl-zone" data-step="5">
+        <div class="sec-head"><span class="sec-num">B</span> Algorithmus 1: Lethal-Trifecta &amp; Gate-Prüfung</div>
+        <div class="algo-box">
+          <div class="algo-title">hooks_global/guard.py &amp; gate/</div>
+          1. Überwache Tool-Calls in <code>guard.py</code>.<br/>
+          2. <strong>If Secret-Read</strong> (z. B. <code>.env</code>): setze Session-Flag <code>tainted = True</code>.<br/>
+          3. <strong>If tainted &amp; Egress-Tool</strong> (<code>curl</code>, Web-Upload): blockiere sofort.<br/>
+          4. Maskiere Outputs über <code>sanitize/redactor.py</code>.<br/>
+          5. Vor Commit: <code>gate/security.py</code> + <code>gate/redteam.py</code> prüfen Diff (0 USD).
+        </div>
+      </section>
+    </div>
+  </article>
+
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">Security &amp; Lethal-Trifecta-Guard: Wie Agent-Forge Secrets und Agenten-Sessions absichert.</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { label: "Idee", sec: "sec-0", tag: "ÜBERBLICK", text: "Lethal-Trifecta-Guard: Schutz vor Secret-Leaks, Prompt-Injection und Exfiltration.", duration: 7500, table: false },
+      { label: "01 Risiken", sec: "sec-1", tag: "01 · RISIKEN", text: "Bisher: API-Keys im Repo und Prompt-Injection über untrusted Inputs.", duration: 8000, table: false },
+      { label: "02 Erleichterung", sec: "sec-2", tag: "02 · LÖSUNG", text: "0-USD Pre-Commit- & Runtime-Guard blockiert Leaks deterministisch.", duration: 8000, table: false },
+      { label: "03 Technik", sec: "sec-3", tag: "03 · ARCHITEKTUR", text: "guard.py (Trifecta-Blocker nach .env-Read) + redactor.py + security.py/redteam.py.", duration: 9000, table: false },
+      { label: "A · Vergleich", sec: "sec-4", tag: "VERGLEICH", text: "Kein Egress nach .env-Read; Tokens werden automatisch maskiert.", duration: 8000, table: true },
+      { label: "B · Algorithmus", sec: "sec-5", tag: "GUARD-LOGIK", text: "Secret-Read -> tainted=True -> Egress blocken -> Redactor & Gates.", duration: 8000, table: false }
+    ];
+    let current = 0, playing = false, timer = null;
+    const pills = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+
+    STEPS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "step-pill";
+      b.textContent = s.label;
+      b.onclick = () => { stop(); apply(i, true); };
+      pills.appendChild(b);
+    });
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.onclick = () => { stop(); apply(Number(el.dataset.step), false); };
+    });
+
+    function apply(idx, scroll) {
+      current = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".hl-zone").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === idx));
+      document.querySelectorAll(".t-row").forEach((r) => r.classList.toggle("row-hl", s.table));
+      document.querySelectorAll(".step-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+      if (scroll) document.getElementById(s.sec)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function next() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => { apply((current + 1) % STEPS.length, true); next(); }, STEPS[current].duration);
+    }
+    function stop() { playing = false; clearTimeout(timer); btnPlay.textContent = "▶ Tour starten"; }
+    btnPlay.onclick = () => {
+      if (playing) stop();
+      else { playing = true; btnPlay.textContent = "⏸ Pause"; apply(current, true); next(); }
+    };
+    apply(0, false);
+  </script>
+</body>
+</html>

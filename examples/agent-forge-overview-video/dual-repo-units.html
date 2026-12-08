@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dual-Repo &amp; Unit-Ökosystem in Agent-Forge — Editorial Paper</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover { border-color: #DCDAD4; }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline { background-color: var(--hl-amber-bg); }
+
+    .title-block { text-align: center; margin-bottom: 22px; }
+    .title-block h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge { background: var(--hl-amber-stroke); }
+    .subtitle {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.35s ease;
+    }
+    .is-active .icon-stage { border-color: var(--hl-amber-stroke); }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num { background: var(--hl-amber-stroke); }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .tech-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+    }
+    .is-active .tech-note { border-left-color: var(--hl-amber-stroke); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      margin-bottom: 14px;
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td { background-color: var(--hl-amber-bg); }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main { font-size: 15.5px; font-weight: 700; font-style: italic; }
+
+    .is-active .anim-pulse, .icon-stage:hover .anim-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    .is-active .anim-slide, .icon-stage:hover .anim-slide { animation: slide 2.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { fill: #FFFFFF; } 50% { fill: #FEF08A; } }
+    @keyframes slide { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(22px); } }
+
+    .dock-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+    .cap-tag { font-family: var(--mono); font-size: 10.5px; background: var(--hl-amber-stroke); color: #FFFFFF; padding: 2px 7px; border-radius: 2px; white-space: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-play { background: var(--hl-amber-bg); color: #111111; border: none; padding: 5px 13px; font-weight: 700; border-radius: 3px; cursor: pointer; font-size: 12px; min-width: 98px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .step-pill { background: #262626; color: #D4D4D4; border: 1px solid #404040; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+    .step-pill.active { background: var(--hl-amber-bg); color: #111111; border-color: var(--hl-amber-stroke); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · DUAL-REPO &amp; UNIT-ÖKOSYSTEM</span>
+      <span>VORHER · ERLEICHTERUNG · TECHNISCHE ARCHITEKTUR</span>
+    </div>
+
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>Dual-Repo &amp; <span class="title-badge">Unit-Ökosystem</span></h1>
+      <div class="subtitle">Warum Firmenwissen nicht ins Code-Repo gehört — und wie Agent-Forge drei Ebenen sauber trennt</div>
+      <div class="abstract">
+        <strong>Abstract:</strong> In klassischen Projekten landen Team-Prompts, Skills und Secrets oft direkt im Quellcode-Repository oder werden per Copy-Paste verteilt. <code>agent-forge</code> trennt das strikt in <span class="hl-inline"><strong>drei Schichten</strong></span>: den öffentlichen Core (<code>agent-forge</code>), das private Unit-Repo (<code>agent-forge-units</code>) und den lokalen Tresor (<code>~/.agent-forge</code>) — synchronisiert über SHA-256-Lockfiles und Cloud-Sync.
+      </div>
+    </section>
+
+    <div class="chapter-divider">1. Problem · 2. Erleichterung · 3. Technik</div>
+
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Vermischtes Repo Icon">
+          <rect x="24" y="20" width="132" height="76" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.5" />
+          <text x="90" y="42" text-anchor="middle" font-family="monospace" font-size="9" font-weight="700" fill="#DC2626">MONOLITH-REPO</text>
+          <text x="90" y="60" text-anchor="middle" font-family="monospace" font-size="8" fill="#7F1D1D">Code + Prompts + Keys</text>
+          <text x="90" y="78" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#DC2626">COPY-PASTE DRIFT</text>
+        </svg>
+        <div class="icon-label">Bisher: Alles vermischt</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Wie Wissen &amp; Code bisher vermischt werden</div>
+        <p class="body-txt">
+          Firmen-Konventionen, Agent-Prompts und Security-Regeln liegen verstreut in <code>.cursorrules</code> oder <code>CLAUDE.md</code> direkt im Produkt-Code. Das führt zu <span class="hl-inline"><strong>veralteten Kopien in jedem Repo</strong></span>, versehentlichen Secret-Leaks und hohem Wartungsaufwand bei Updates.
+        </p>
+        <div class="tech-note">Symptom: Drift zwischen Projekten, Sicherheitsrisiko im Public-Repo, manuelles Nachpflegen.</div>
+      </div>
+    </section>
+
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="3-Ebenen Sync Icon">
+          <rect x="16" y="38" width="44" height="38" rx="3" fill="#F7F6F3" stroke="#111111" />
+          <text x="38" y="60" text-anchor="middle" font-family="monospace" font-size="8">SYNC</text>
+          <g class="anim-slide">
+            <line x1="64" y1="57" x2="98" y2="57" stroke="#D97706" stroke-width="2" />
+          </g>
+          <rect class="anim-pulse" x="110" y="24" width="54" height="66" rx="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="137" y="48" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="700" fill="#065F46">3 EBENEN</text>
+          <text x="137" y="64" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#065F46">TAILORED</text>
+          <text x="137" y="77" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#065F46">SHA-256</text>
+        </svg>
+        <div class="icon-label">Unsere Lösung: 1-Befehl-Sync</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Was Agent-Forge konkret erleichtert</div>
+        <p class="body-txt">
+          Ein einziger Befehl synchronisiert wiederverwendbare Units aus dem privaten Katalog und passt sie über <span class="hl-inline"><strong>automatisches Tailoring</strong></span> exakt an den Tech-Stack des Zielprojekts an — ohne jemals Secrets oder internes Wissen ins öffentliche Core-Repo zu mischen.
+        </p>
+        <div class="tech-note">Vorteil: Einmal pflegen, überall deterministisch ausrollen — inkl. Integritätsprüfung.</div>
+      </div>
+    </section>
+
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Dual-Repo Architektur Icon">
+          <rect x="14" y="18" width="66" height="34" rx="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+          <text x="47" y="34" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700">PUBLIC CORE</text>
+          <text x="47" y="45" text-anchor="middle" font-family="monospace" font-size="7">agent-forge</text>
+          <rect x="14" y="64" width="66" height="34" rx="3" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" />
+          <text x="47" y="80" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700">PRIVATE UNITS</text>
+          <text x="47" y="91" text-anchor="middle" font-family="monospace" font-size="7">agent-forge-units</text>
+          <rect class="anim-pulse" x="98" y="34" width="68" height="48" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <text x="132" y="54" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700">TRESOR</text>
+          <text x="132" y="68" text-anchor="middle" font-family="monospace" font-size="7">~/.agent-forge</text>
+        </svg>
+        <div class="icon-label">units/ &amp; sync/</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Technische Erklärung: 3 Ebenen &amp; Sync</div>
+        <p class="body-txt">
+          <strong>1. Public Core (<code>agent-forge</code>):</strong> Enthält Engine, CLI, Schemas und <code>units/manager.py</code> + <code>tailor.py</code>.<br/>
+          <strong>2. Private Units (<code>agent-forge-units</code>):</strong> Beherbergt team-spezifische Skills, Prompts und Blueprints.<br/>
+          <strong>3. Tresor (<code>~/.agent-forge</code>) &amp; Sync:</strong> Speichert lokale Secrets/State; <code>sync/lockfile.py</code> pinnt jede Unit per SHA-256-Hash, während <code>sync/cloud.py</code> den Abgleich über Geräte hinweg steuert.
+        </p>
+        <div class="tech-note">Module: units/manager.py · units/tailor.py · sync/lockfile.py · sync/cloud.py</div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Vergleich &amp; Ablauf-Logik</div>
+
+    <div class="two-col">
+      <section id="sec-4" class="hl-zone" data-step="4">
+        <div class="sec-head"><span class="sec-num">A</span> Vorher vs. Dual-Repo &amp; Units</div>
+        <table class="paper-table">
+          <thead><tr><th>Aspekt</th><th>Bisher</th><th>Mit Agent-Forge</th></tr></thead>
+          <tbody>
+            <tr class="t-row"><td><strong>Wissens-Trennung</strong></td><td>Code &amp; Firmenwissen gemischt</td><td><strong>Public Core</strong> vs. <strong>Private Units</strong></td></tr>
+            <tr class="t-row"><td><strong>Secrets &amp; State</strong></td><td>Oft versehentlich committet</td><td>Isoliert im Tresor <code>~/.agent-forge</code></td></tr>
+            <tr class="t-row"><td><strong>Integrität &amp; Sync</strong></td><td>Manuelles Copy-Paste</td><td><strong>SHA-256 Lockfile</strong> &amp; Cloud-Sync</td></tr>
+          </tbody>
+        </table>
+        <div class="takeaway-box">
+          <div class="takeaway-kicker">Merksatz</div>
+          <div class="takeaway-main">„Engine öffentlich, Firmenwissen privat, Secrets im lokalen Tresor — verbunden per SHA-256-Lockfile.“</div>
+        </div>
+      </section>
+
+      <section id="sec-5" class="hl-zone" data-step="5">
+        <div class="sec-head"><span class="sec-num">B</span> Algorithmus 1: Unit-Sync &amp; Tailoring</div>
+        <div class="algo-box">
+          <div class="algo-title">units/manager.py &amp; sync/lockfile.py</div>
+          1. Lade Manifest aus <code>agent-forge-units</code> &amp; Tresor <code>~/.agent-forge</code>.<br/>
+          2. Berechne SHA-256 je Unit und prüfe gegen <code>lockfile.py</code>.<br/>
+          3. <strong>If Hash-Mismatch oder Update:</strong> hole Snapshot via <code>cloud.py</code>.<br/>
+          4. <strong>Tailoring (<code>tailor.py</code>):</strong> passe Unit an lokalen Stack an.<br/>
+          5. Schreibe aktualisiertes Lockfile &amp; melde Sync-Status.
+        </div>
+      </section>
+    </div>
+  </article>
+
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">Dual-Repo &amp; Unit-Ökosystem: Saubere Trennung von Core, Firmenwissen und Tresor.</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { label: "Idee", sec: "sec-0", tag: "ÜBERBLICK", text: "3-Ebenen-Architektur: Public Core, Private Units und lokaler Tresor ~/.agent-forge.", duration: 7500, table: false },
+      { label: "01 Bisher", sec: "sec-1", tag: "01 · PROBLEM", text: "Bisher: Code, Prompts und Secrets vermischt; Copy-Paste-Drift zwischen Repos.", duration: 8000, table: false },
+      { label: "02 Erleichterung", sec: "sec-2", tag: "02 · LÖSUNG", text: "1-Befehl-Sync verteilt Units zentral und passt sie per Tailoring ans Projekt an.", duration: 8000, table: false },
+      { label: "03 Technik", sec: "sec-3", tag: "03 · ARCHITEKTUR", text: "units/manager.py + tailor.py + sync/lockfile.py (SHA-256) + sync/cloud.py.", duration: 9000, table: false },
+      { label: "A · Vergleich", sec: "sec-4", tag: "VERGLEICH", text: "Strikte Trennung statt Monolith; SHA-256-Lockfile statt Copy-Paste.", duration: 8000, table: true },
+      { label: "B · Algorithmus", sec: "sec-5", tag: "SYNC-ABLAUF", text: "Manifest laden -> SHA-256 prüfen -> Cloud-Sync -> Tailoring -> Lockfile.", duration: 8000, table: false }
+    ];
+    let current = 0, playing = false, timer = null;
+    const pills = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+
+    STEPS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "step-pill";
+      b.textContent = s.label;
+      b.onclick = () => { stop(); apply(i, true); };
+      pills.appendChild(b);
+    });
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.onclick = () => { stop(); apply(Number(el.dataset.step), false); };
+    });
+
+    function apply(idx, scroll) {
+      current = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".hl-zone").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === idx));
+      document.querySelectorAll(".t-row").forEach((r) => r.classList.toggle("row-hl", s.table));
+      document.querySelectorAll(".step-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+      if (scroll) document.getElementById(s.sec)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function next() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => { apply((current + 1) % STEPS.length, true); next(); }, STEPS[current].duration);
+    }
+    function stop() { playing = false; clearTimeout(timer); btnPlay.textContent = "▶ Tour starten"; }
+    btnPlay.onclick = () => {
+      if (playing) stop();
+      else { playing = true; btnPlay.textContent = "⏸ Pause"; apply(current, true); next(); }
+    };
+    apply(0, false);
+  </script>
+</body>
+</html>

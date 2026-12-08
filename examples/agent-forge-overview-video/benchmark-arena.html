@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3-Arm-Benchmark-Arena &amp; Cost-Oracle — Editorial Paper</title>
+  <style>
+    :root {
+      --bg-desk: #E5E3DD;
+      --paper: #FFFFFF;
+      --surface: #F7F6F3;
+      --ink: #111111;
+      --ink-muted: #4B4B4B;
+      --ink-subtle: #737373;
+      --border: #D4D2CC;
+      --border-strong: #111111;
+      --hl-amber-bg: #FEF08A;
+      --hl-amber-soft: #FEFCE8;
+      --hl-amber-stroke: #D97706;
+      --hl-amber-ring: rgba(217, 119, 6, 0.22);
+      --serif: Georgia, "Times New Roman", Times, serif;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-desk);
+      color: var(--ink);
+      font-family: var(--serif);
+      padding: 24px 18px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .paper-sheet {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--paper);
+      border: 1.5px solid var(--border-strong);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.11);
+      padding: 36px 46px 42px;
+    }
+
+    .running-header {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 22px;
+    }
+
+    .hl-zone {
+      border: 1.5px solid transparent;
+      border-radius: 5px;
+      padding: 14px 16px;
+      margin: 0 -16px;
+      transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+      cursor: pointer;
+    }
+    .hl-zone:hover { border-color: #DCDAD4; }
+    .hl-zone.is-active {
+      background-color: var(--hl-amber-soft);
+      border-color: var(--hl-amber-stroke);
+      box-shadow: 0 0 0 4px var(--hl-amber-ring);
+    }
+
+    .hl-inline {
+      padding: 1px 5px;
+      border-radius: 2px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .hl-inline { background-color: var(--hl-amber-bg); }
+
+    .title-block { text-align: center; margin-bottom: 22px; }
+    .title-block h1 {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      margin-bottom: 8px;
+    }
+    .title-badge {
+      display: inline-block;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 11px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .title-badge { background: var(--hl-amber-stroke); }
+    .subtitle {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .abstract {
+      text-align: left;
+      font-size: 13.5px;
+      line-height: 1.56;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      padding: 12px 0;
+    }
+
+    .chapter-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 14px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+    .chapter-divider::before,
+    .chapter-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .station-card {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 24px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .icon-stage {
+      border: 1.5px solid var(--border-strong);
+      background: var(--paper);
+      border-radius: 4px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.35s ease;
+    }
+    .is-active .icon-stage { border-color: var(--hl-amber-stroke); }
+    .icon-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1.5px solid var(--ink);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .sec-num {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      transition: background-color 0.35s ease;
+    }
+    .is-active .sec-num { background: var(--hl-amber-stroke); }
+
+    .body-txt {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .tech-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border-left: 3px solid var(--ink);
+      padding: 6px 10px;
+    }
+    .is-active .tech-note { border-left-color: var(--hl-amber-stroke); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 14px;
+      align-items: start;
+    }
+    .algo-box {
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      background: var(--surface);
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .algo-title {
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    table.paper-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      margin-bottom: 14px;
+    }
+    table.paper-table th {
+      text-align: left;
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 7px;
+      border-bottom: 1px solid var(--ink);
+      background: var(--surface);
+    }
+    table.paper-table td {
+      padding: 6px 7px;
+      border-bottom: 1px solid #E5E5E5;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.paper-table tr.row-hl td { background-color: var(--hl-amber-bg); }
+
+    .takeaway-box {
+      border: 1.5px solid var(--ink);
+      border-left: 6px solid var(--ink);
+      padding: 12px 16px;
+      background: var(--surface);
+    }
+    .is-active .takeaway-box {
+      background: var(--hl-amber-bg);
+      border-color: var(--hl-amber-stroke);
+    }
+    .takeaway-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+    .takeaway-main { font-size: 15.5px; font-weight: 700; font-style: italic; }
+
+    .is-active .anim-pulse, .icon-stage:hover .anim-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    .is-active .anim-slide, .icon-stage:hover .anim-slide { animation: slide 2.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { fill: #FFFFFF; } 50% { fill: #FEF08A; } }
+    @keyframes slide { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(22px); } }
+
+    .dock-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #141414;
+      color: #FFFFFF;
+      border-top: 2px solid var(--hl-amber-stroke);
+      z-index: 100;
+      font-family: var(--sans);
+    }
+    .dock-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .caption-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
+    .cap-tag { font-family: var(--mono); font-size: 10.5px; background: var(--hl-amber-stroke); color: #FFFFFF; padding: 2px 7px; border-radius: 2px; white-space: nowrap; }
+    .controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-play { background: var(--hl-amber-bg); color: #111111; border: none; padding: 5px 13px; font-weight: 700; border-radius: 3px; cursor: pointer; font-size: 12px; min-width: 98px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+    .step-pill { background: #262626; color: #D4D4D4; border: 1px solid #404040; padding: 4px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+    .step-pill.active { background: var(--hl-amber-bg); color: #111111; border-color: var(--hl-amber-stroke); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      .paper-sheet { padding: 20px 18px 28px; }
+      .station-card, .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <article class="paper-sheet">
+    <div class="running-header">
+      <span>AGENT-FORGE · BENCHMARK ARENA &amp; COST-ORACLE</span>
+      <span>VORHER · ERLEICHTERUNG · TECHNISCHE ARCHITEKTUR</span>
+    </div>
+
+    <section id="sec-0" class="title-block hl-zone" data-step="0">
+      <h1>3-Arm-<span class="title-badge">Benchmark-Arena</span> &amp; Cost-Oracle</h1>
+      <div class="subtitle">Warum Bauchgefühl-Prompts zu Overfitting führen — und wie isolierte 3-Arm-Ablation Qualität gegen Token-Kosten misst</div>
+      <div class="abstract">
+        <strong>Abstract:</strong> Prompt- und Skill-Änderungen werden oft nach Bauchgefühl oder auf denselben Beispielen getestet, auf denen sie entwickelt wurden. <code>agent-forge</code> ersetzt dieses Raten durch eine <span class="hl-inline"><strong>3-Arm-Benchmark-Arena</strong></span> (<code>benchmark/ablation.py</code>) mit Git-Worktree-Isolation, ungesehenen <code>evals/held-out/</code>-Aufgaben und dem <code>cost_oracle.py</code>, das jeden Lauf über den <code>ValueScore</code> bewertet.
+      </div>
+    </section>
+
+    <div class="chapter-divider">1. Problem · 2. Erleichterung · 3. Technik</div>
+
+    <section id="sec-1" class="station-card hl-zone" data-step="1">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="Bauchgefühl und Overfitting Icon">
+          <rect x="20" y="24" width="60" height="68" rx="3" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.4" />
+          <text x="50" y="54" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#DC2626">PROMPT</text>
+          <text x="50" y="68" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#991B1B">v12_final</text>
+          <path d="M88 58 L110 58" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="3 2" />
+          <rect x="114" y="34" width="48" height="48" rx="3" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.4" />
+          <text x="138" y="56" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#DC2626">OVERFIT</text>
+          <text x="138" y="69" text-anchor="middle" font-family="monospace" font-size="7" fill="#991B1B">0% neu</text>
+        </svg>
+        <div class="icon-label">Bisher: Bauchgefühl &amp; Overfitting</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">01</span> Wie Prompts bisher bewertet werden</div>
+        <p class="body-txt">
+          Entwickler passen einen System-Prompt oder Skill an und testen ihn genau auf dem einen Beispiel, das gerade schiefging. Ohne Baseline und ohne Kostenkontrolle entsteht <span class="hl-inline"><strong>stilles Overfitting</strong></span>: Der Prompt wirkt subjektiv besser, scheitert aber an neuen Aufgaben oder verdoppelt unbemerkt den Token-Verbrauch.
+        </p>
+        <div class="tech-note">Symptom: Keine Vergleichsbasis, versteckte Token-Explosion, Regressionen auf ungesehenen Tasks.</div>
+      </div>
+    </section>
+
+    <section id="sec-2" class="station-card hl-zone" data-step="2">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="ValueScore und Dry-Run Icon">
+          <rect x="18" y="36" width="44" height="42" rx="3" fill="#F7F6F3" stroke="#111111" stroke-width="1.4" />
+          <text x="40" y="55" text-anchor="middle" font-family="monospace" font-size="8">QUALITÄT</text>
+          <text x="40" y="67" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">/ TOKEN</text>
+          <g class="anim-slide">
+            <line x1="66" y1="57" x2="96" y2="57" stroke="#D97706" stroke-width="2" />
+          </g>
+          <rect class="anim-pulse" x="106" y="24" width="58" height="66" rx="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.5" />
+          <text x="135" y="51" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="700" fill="#065F46">VALUE</text>
+          <text x="135" y="64" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="700" fill="#065F46">SCORE</text>
+          <text x="135" y="78" text-anchor="middle" font-family="monospace" font-size="7" fill="#065F46">--dry-run</text>
+        </svg>
+        <div class="icon-label">Unsere Lösung: ValueScore</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">02</span> Was Agent-Forge konkret erleichtert</div>
+        <p class="body-txt">
+          Statt Bauchgefühl liefert der <code>ValueScore</code> eine harte Kennzahl: <span class="hl-inline"><strong>Qualität im Verhältnis zu Token-Kosten</strong></span>. Ein teurer 2%-Gewinn fällt sofort durch. Mit <code>--dry-run</code> lässt sich die gesamte Benchmark-Pipeline vorab deterministisch und kostenlos ohne API-Calls prüfen.
+        </p>
+        <div class="tech-note">Ergebnis: Nur Änderungen mit echtem Netto-Mehrwert (Qualität pro Token) werden übernommen.</div>
+      </div>
+    </section>
+
+    <section id="sec-3" class="station-card hl-zone" data-step="3">
+      <div class="icon-stage">
+        <svg viewBox="0 0 180 116" width="100%" aria-label="3-Arm-Ablation Icon">
+          <rect x="14" y="18" width="44" height="22" rx="3" fill="#F7F6F3" stroke="#111111" stroke-width="1.2" />
+          <text x="36" y="32" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">NONE</text>
+          <rect x="14" y="47" width="44" height="22" rx="3" fill="#F7F6F3" stroke="#111111" stroke-width="1.2" />
+          <text x="36" y="61" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">OLD</text>
+          <rect class="anim-pulse" x="14" y="76" width="44" height="22" rx="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.4" />
+          <text x="36" y="90" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">NEW</text>
+          <line x1="58" y1="29" x2="88" y2="58" stroke="#111111" stroke-width="1.2" />
+          <line x1="58" y1="58" x2="88" y2="58" stroke="#111111" stroke-width="1.2" />
+          <line x1="58" y1="87" x2="88" y2="58" stroke="#D97706" stroke-width="1.5" />
+          <rect x="90" y="24" width="74" height="68" rx="4" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+          <text x="127" y="44" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700">ORACLE</text>
+          <text x="127" y="59" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">Worktrees</text>
+          <text x="127" y="73" text-anchor="middle" font-family="monospace" font-size="7.5" fill="#555555">held-out/</text>
+        </svg>
+        <div class="icon-label">benchmark/ablation.py</div>
+      </div>
+      <div>
+        <div class="sec-head"><span class="sec-num">03</span> Technische Erklärung: 3-Arm-Arena &amp; Cost-Oracle</div>
+        <p class="body-txt">
+          <strong>1. 3-Arm-Ablation (<code>benchmark/ablation.py</code>):</strong> Jeder Benchmark vergleicht drei Arme gegeneinander — <code>None</code> (ohne Skill), <code>Old</code> (bisherige Version) und <code>New</code> (Kandidat).<br/>
+          <strong>2. Worktree-Isolation &amp; Held-out Evals:</strong> Jeder Arm läuft in einem eigenen Git-Worktree auf ungesehenen Aufgaben aus <code>evals/held-out/</code>, sodass sich Dateizustände nie vermischen.<br/>
+          <strong>3. Cost-Oracle (<code>cost_oracle.py</code>):</strong> Misst Input-/Output-Tokens sowie Latenz und berechnet den <code>ValueScore</code> für den objektiven Sieger.
+        </p>
+        <div class="tech-note">Architektur: Isolierte Worktrees + Held-out-Suite + Cost-Oracle = reproduzierbare Entscheidungen.</div>
+      </div>
+    </section>
+
+    <div class="chapter-divider">Vergleich &amp; Ablauf-Logik</div>
+
+    <div class="two-col">
+      <section id="sec-4" class="hl-zone" data-step="4">
+        <div class="sec-head"><span class="sec-num">A</span> Vorher vs. Benchmark-Arena</div>
+        <table class="paper-table">
+          <thead><tr><th>Aspekt</th><th>Bisher</th><th>Mit Agent-Forge</th></tr></thead>
+          <tbody>
+            <tr class="t-row"><td><strong>Vergleichsbasis</strong></td><td>Nur Bauchgefühl / Einzelfall</td><td><strong>3-Arm-Ablation</strong> (None / Old / New)</td></tr>
+            <tr class="t-row"><td><strong>Testdaten</strong></td><td>Bekannte Dev-Beispiele</td><td>Ungesehene <code>evals/held-out/</code></td></tr>
+            <tr class="t-row"><td><strong>Kostenkontrolle</strong></td><td>Unbekannter Token-Verbrauch</td><td><code>cost_oracle.py</code> &amp; <code>ValueScore</code></td></tr>
+          </tbody>
+        </table>
+        <div class="takeaway-box">
+          <div class="takeaway-kicker">Merksatz</div>
+          <div class="takeaway-main">„Nur was in isolierten Worktrees auf Held-out-Daten mehr Qualität pro Token liefert, gewinnt.“</div>
+        </div>
+      </section>
+
+      <section id="sec-5" class="hl-zone" data-step="5">
+        <div class="sec-head"><span class="sec-num">B</span> Algorithmus 1: 3-Arm-Ablation</div>
+        <div class="algo-box">
+          <div class="algo-title">benchmark/ablation.py</div>
+          1. Erstelle 3 isolierte Git-Worktrees (<code>None</code>, <code>Old</code>, <code>New</code>).<br/>
+          2. Lade ungesehene Tasks aus <code>evals/held-out/</code>.<br/>
+          3. <strong>If <code>--dry-run</code>:</strong> simuliere Läufe ohne API-Kosten.<br/>
+          4. Sonst: führe alle 3 Arme parallel auf identischen Tasks aus.<br/>
+          5. <code>cost_oracle.py</code> berechnet <code>ValueScore</code> (Qualität / Token) &amp; kürt Sieger.
+        </div>
+      </section>
+    </div>
+  </article>
+
+  <div class="dock-bar">
+    <div class="dock-inner">
+      <div class="caption-row">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="cap-tag" id="cap-tag">ÜBERBLICK</span>
+          <span id="cap-text">3-Arm-Benchmark-Arena: Qualität und Token-Kosten objektiv gegeneinander abwägen.</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button class="btn-play" id="btn-play">▶ Tour starten</button>
+        <div class="step-pills" id="step-pills"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { label: "Idee", sec: "sec-0", tag: "ÜBERBLICK", text: "3-Arm-Benchmark-Arena & Cost-Oracle: Isolierte Ablation statt Bauchgefühl.", duration: 7500, table: false },
+      { label: "01 Bisher", sec: "sec-1", tag: "01 · PROBLEM", text: "Bisher: Bauchgefühl-Prompts und stilles Overfitting auf bekannten Beispielen.", duration: 8000, table: false },
+      { label: "02 Erleichterung", sec: "sec-2", tag: "02 · LÖSUNG", text: "ValueScore misst Qualität gegen Token-Kosten; --dry-run prüft kostenlos vorab.", duration: 8000, table: false },
+      { label: "03 Technik", sec: "sec-3", tag: "03 · ARCHITEKTUR", text: "ablation.py (None/Old/New) in Git-Worktrees auf evals/held-out/ + cost_oracle.py.", duration: 9000, table: false },
+      { label: "A · Vergleich", sec: "sec-4", tag: "VERGLEICH", text: "3-Arm-Ablation auf Held-out-Daten mit hartem ValueScore-Vergleich.", duration: 8000, table: true },
+      { label: "B · Algorithmus", sec: "sec-5", tag: "ABLAUF", text: "Worktrees anlegen -> Held-out Tasks starten -> Cost-Oracle kürt Sieger.", duration: 8000, table: false }
+    ];
+    let current = 0, playing = false, timer = null;
+    const pills = document.getElementById("step-pills");
+    const btnPlay = document.getElementById("btn-play");
+    const capTag = document.getElementById("cap-tag");
+    const capText = document.getElementById("cap-text");
+
+    STEPS.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "step-pill";
+      b.textContent = s.label;
+      b.onclick = () => { stop(); apply(i, true); };
+      pills.appendChild(b);
+    });
+    document.querySelectorAll(".hl-zone").forEach((el) => {
+      el.onclick = () => { stop(); apply(Number(el.dataset.step), false); };
+    });
+
+    function apply(idx, scroll) {
+      current = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".hl-zone").forEach((el) => el.classList.toggle("is-active", Number(el.dataset.step) === idx));
+      document.querySelectorAll(".t-row").forEach((r) => r.classList.toggle("row-hl", s.table));
+      document.querySelectorAll(".step-pill").forEach((p, i) => p.classList.toggle("active", i === idx));
+      capTag.textContent = s.tag;
+      capText.textContent = s.text;
+      if (scroll) document.getElementById(s.sec)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function next() {
+      clearTimeout(timer);
+      if (!playing) return;
+      timer = setTimeout(() => { apply((current + 1) % STEPS.length, true); next(); }, STEPS[current].duration);
+    }
+    function stop() { playing = false; clearTimeout(timer); btnPlay.textContent = "▶ Tour starten"; }
+    btnPlay.onclick = () => {
+      if (playing) stop();
+      else { playing = true; btnPlay.textContent = "⏸ Pause"; apply(current, true); next(); }
+    };
+    apply(0, false);
+  </script>
+</body>
+</html>

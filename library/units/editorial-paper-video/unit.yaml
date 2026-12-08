@@ -1,6 +1,6 @@
 domain: editorial-paper-video
-version: "1.0.0"
-description: Academic-Paper / Editorial Motion Video Harness (Storyboard, Paper-UI, SVG-Motion, TTS-Sync, QA-Gate).
+version: "2.0.0"
+description: Portable Academic-Paper / Editorial Motion unit (1-page IEEE monochrome inversion, synchronized multi-chart heartbeat, plain-language lint, and QA benchmark).
 profile: core-minimal
 skills:
   - editorial-paper-video-storyboard
@@ -8,29 +8,31 @@ skills:
   - editorial-paper-video-motion
   - editorial-paper-video-qa
 corpus_dir: corpus
-eval_suites: []
+eval_suites:
+  - editorial-paper-video
 sanitized_verified: true
 compliance_notes:
-  - Contains strictly generic editorial video harness guidelines with zero credentials or personal data.
+  - Contains strictly generic editorial paper & motion guidelines with zero credentials or project-specific secrets.
 synergies:
-  problem_class: Automated Academic-Paper & Editorial Motion Explainer Videos (Remotion + SVG + TTS + QA-Gate)
+  problem_class: Portable 1-Page Academic-Paper & Editorial Motion Explainers (Monochrome Inversion + Multi-Chart Sync + Plain Language)
   team_roles:
-    editorial-paper-video-storyboard: Storyboard-Planner, 2-column paper structure, camera zoom targets, voiceover script
-    editorial-paper-video-ui: Monochrome paper design tokens, 2-column CSS grid, serif/mono typography, algorithm boxes
-    editorial-paper-video-motion: Animated SVG flowcharts, step charts, stroke-dashoffset line drawing, camera rig
-    editorial-paper-video-qa: Headless MP4/keyframe render audit, overlap/contrast/readability/sync gate, max-3-patch loop
+    editorial-paper-video-storyboard: Process-Coverage-Audit, 1-page IEEE zone budget, plain-language copy & concrete example
+    editorial-paper-video-ui: Strict monochrome 2-column IEEE canvas (#FFFFFF/#F4F4F4/#111111), inverted black badges, zero UI clutter
+    editorial-paper-video-motion: Monochrome inversion focus (#FFFFFF <-> #111111), synchronized multi-chart round-tick heartbeat, zero opacity fades
+    editorial-paper-video-qa: Deterministic audit (1-page density, monochrome inversion, multi-chart sync, plain-language lint, dom_audit)
   synergies:
-    - Contract-first freeze of storyboard.json and design-tokens.json enables parallel UI, Motion, and Audio work.
-    - Audio timestamps drive exact Remotion frame durations instead of hardcoded guesses.
-    - Strict separation between component authors and QA-Auditor prevents blind render regressions.
+    - Process-Coverage-Audit ensures every target workflow includes trigger, flow, guard/error path, output, and 1 concrete example.
+    - Synchronized round-tick heartbeat drives flowchart, candidate bars, step-chart, and history strip in one unified rhythm.
+    - Plain-Language-Lint replaces unexplained jargon with everyday analogies while keeping an authoritative IEEE paper tone.
   blind_spots:
-    - Requires Node.js/Remotion and a TTS provider configured in the target project for final MP4 rendering.
-  evidence_ref: unit:editorial-paper-video v1.0.0
+    - Requires a browser or headless Chromium (Playwright) for visual DOM overlap & screenshot verification; MP4 export requires Remotion/FFmpeg if video files are needed.
+  evidence_ref: unit:editorial-paper-video v2.0.0 (editorial-paper-video suite)
   keywords:
-    - editorial-video
+    - editorial-paper
     - academic-paper
-    - remotion
+    - monochrome-inversion
+    - multi-chart-sync
+    - plain-language
     - svg-motion
-    - storyboard
-    - qa-gate
+    - benchmark
   updated_at: "2026-12-08"

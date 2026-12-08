@@ -112,3 +112,13 @@ uv run pytest -q
 ```
 
 Licensed under the [MIT License](LICENSE).
+
+---
+
+## Capabilities & Inventory
+
+- **CLI Surface (`src/forge/cli.py`):** **20** top-level commands (`init`, `doctor`, `setup`, `source`, `archive-audit`, `research`, `discover`, `gate`, `bench`, `refine`, `retro`, `prune`, `qa`, `lock`, `sync`, `cloud-sync`, `push`, `sanitize`, `tailor`, `cost-oracle`) + **3** command groups (`unit` [6 subcommands], `plugin` [2 subcommands], `nudge` [1 subcommand]).
+- **Slim-MCP Server (`src/forge/mcp_server.py`):** **5** coarse-grained tools (`forge_doctor`, `forge_workspace`, `forge_research`, `forge_eval`, `forge_evolve`).
+- **Core Packages (`src/forge/`):** `archivist`, `assets`, `benchmark` (incl. `ablation`, `cost_oracle`, `trigger_eval`), `discovery`, `gate` (incl. `redteam`, `dedup`, `security`), `hooks_global`, `qa` (incl. `dom_audit`, `freshness`, `explorer`, `video_audit`), `refine` (incl. `autopatch`, `metadata_opt`, `regression_gen`, `retro`, `pruner`), `research`, `sanitize`, `setup`, `sourcer`, `sync`, `units` (incl. `registry`, `tailor`, `playbook`), plus `scale_check.py`.
+- **Bundled Units & Skills (`library/`):** **2** bundled units (`example-python-cli`, `editorial-paper-video`), **11** library/unit `SKILL.md` modules, **2** playbooks in `library/playbooks/INDEX.md`, and **4** workspace hooks (+ `_hook_lib.py`) in `.agents/hooks/`.
+- **Evals & Tests:** **4** eval suites (`python-cli-refactor`, `python-uv-service`, `security-skill-hardening`, `ui-progressive-disclosure`) paired with **4** held-out suites in `evals/`, and **26** test files in `tests/`.
